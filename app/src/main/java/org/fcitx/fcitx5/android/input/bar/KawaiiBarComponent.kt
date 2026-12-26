@@ -1043,12 +1043,20 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     fun refreshPrivate() = idleUi.privateMode(org.fcitx.fcitx5.android.ifboard.PrivateMode.active)
 
     /** All voice gestures resolve the current preference at invocation, not at keyboard creation. */
-    private fun useBuiltinVoice(): Boolean {
+    private fun startSelectedVoice(hold: Boolean): Boolean {
         val picked = preferredVoiceInput
-        if (VoiceRoute.useBuiltin(picked) { VoiceBar.isAvailable(service) }) return true
+        fun startHere(pro: Boolean): Boolean {
+            if (hold) return inputView.voiceBar.startHeld(pro)
+            inputView.voiceBar.start(pro)
+            return true
+        }
+        if (VoiceRoute.useBuiltin(picked) { VoiceBar.isAvailable(service) }) return startHere(false)
         val methods = InputMethodUtil.listVoiceInputMethods()
         val chosen = VoiceRoute.choose(picked, methods) { it.first.id }
-        if (chosen == null && picked.isEmpty()) return true // voice bar explains missing services
+        if (chosen == null && picked.isEmpty()) return startHere(false)
+        if (chosen != null && VoiceRoute.inlinePro(picked,
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(service)
+                    .getBoolean(VoiceRoute.PREF_INLINE_PRO, true))) return startHere(true)
         if (chosen == null || runCatching {
                 InputMethodUtil.switchInputMethod(service, chosen.first.id, chosen.second)
             }.isFailure) {
@@ -1059,13 +1067,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     fun startVoice(): Boolean {
         if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
-        if (useBuiltinVoice()) inputView.voiceBar.start()
+        startSelectedVoice(hold = false)
         return true
     }
 
     fun startHeldVoice(): Boolean {
         if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
-        return useBuiltinVoice() && inputView.voiceBar.startHeld()
+        return startSelectedVoice(hold = true)
     }
 
     private fun applyVoiceButton(capFlags: CapabilityFlags) {

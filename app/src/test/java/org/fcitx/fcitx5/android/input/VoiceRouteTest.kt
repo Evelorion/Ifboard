@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceRouteTest {
+    @Test fun inlineProRequiresExactSelectionAndOptInSetting() {
+        val id = "com.brycewg.asrkb.pro/com.brycewg.asrkb.ime.AsrKeyboardService"
+        assertTrue(VoiceRoute.inlinePro(id, true))
+        assertFalse(VoiceRoute.inlinePro(id, false))
+        assertFalse(VoiceRoute.inlinePro("", true))
+        assertFalse(VoiceRoute.inlinePro("other/$id", true))
+        assertFalse(VoiceRoute.inlinePro("google", true))
+    }
+
     private val installed = listOf("google", "asr")
     @Test fun explicitSelectionBypassesBuiltinAndCanChange() {
         assertFalse(VoiceRoute.useBuiltin("asr") { error("must not probe builtin") })
