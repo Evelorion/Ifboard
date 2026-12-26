@@ -5,6 +5,8 @@
 package org.fcitx.fcitx5.android.input.bar.ui.idle
 
 import android.content.Context
+import android.view.View
+import org.fcitx.fcitx5.android.R
 import com.google.android.flexbox.AlignItems
 import com.google.android.flexbox.FlexboxLayout
 import com.google.android.flexbox.JustifyContent
@@ -27,6 +29,11 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         justifyContent = JustifyContent.SPACE_EVENLY
     }
 
+    val shieldButton = ToolButton(ctx, R.drawable.ic_shield_24, theme).apply {
+        contentDescription = ctx.getString(R.string.secure_capture_shield)
+        visibility = View.GONE
+    }
+
     private val buttons = LinkedHashMap<String, ToolButton>()
     private var lastKeys: List<String> = emptyList()
 
@@ -41,6 +48,7 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
             root.removeAllViews()
             buttons.clear()
             val size = ctx.dp(40)
+            root.addView(shieldButton, FlexboxLayout.LayoutParams(size, size))
             entries.forEach { e ->
                 val btn = ToolButton(ctx, e.icon, theme)
                 bind(btn, e)

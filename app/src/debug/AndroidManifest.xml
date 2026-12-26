@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest>
+    <!-- Only debug instrumentation communicates with the optional clipboard test app. -->
+    <queries>
+        <package android:name="org.fcitx.fcitx5.android.probe" xmlns:android="http://schemas.android.com/apk/res/android" />
+    </queries>
+</manifest>

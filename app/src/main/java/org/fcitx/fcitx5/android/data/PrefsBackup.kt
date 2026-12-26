@@ -33,7 +33,7 @@ object PrefsBackup {
     /** 本机有其中任何一项，就算设置过同步 */
     private val syncMarks = setOf("ifb_sync_method", "ifb_relay_url", "ifb_webdav_user", "ifb_od_refresh")
 
-    fun isPrivate(key: String) = key in keys
+    fun isPrivate(key: String) = key in keys || key.startsWith("secure_clipboard_")
 
     private fun parse(bytes: ByteArray): Document =
         DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(bytes.inputStream())

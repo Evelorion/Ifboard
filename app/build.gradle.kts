@@ -41,6 +41,8 @@ android {
 
     buildTypes {
         release {
+            // Keep this independently signed fork installable alongside upstream.
+            applicationIdSuffix = ".secure"
             resValue("mipmap", "app_icon", "@mipmap/ic_launcher")
             resValue("mipmap", "app_icon_round", "@mipmap/ic_launcher_round")
             resValue("string", "app_name", "@string/app_name_release")

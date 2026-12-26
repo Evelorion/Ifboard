@@ -4,6 +4,13 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import android.app.AlertDialog
+import android.view.WindowManager
+import androidx.annotation.StringRes
+import org.fcitx.fcitx5.android.input.secureclipboard.SecureClipboardPasteController
+import org.fcitx.fcitx5.android.input.secureclipboard.SecurePasteAuthResult
+import org.fcitx.fcitx5.android.input.secureclipboard.SecurePasteResult
+import org.fcitx.fcitx5.android.ui.securecapture.SecureUnlockGate
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.recyclerview.widget.ConcatAdapter
@@ -108,7 +115,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     private fun isPanelSyncBarEnabled(): Boolean =
-        defaultSp.getBoolean(ClipboardSyncBarState.PREF_SHOW_PANEL_SYNC, true)
+        !ClipboardManager.isSecureMode && defaultSp.getBoolean(ClipboardSyncBarState.PREF_SHOW_PANEL_SYNC, true)
 
     private fun readSyncSnapshotNoDecrypt(): ClipboardSyncBarState.Snapshot {
         val sp = defaultSp
@@ -232,6 +239,30 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     private val clipboardReturnAfterPaste by prefs.clipboardReturnAfterPaste
     private val clipboardMaskSensitive by prefs.clipboardMaskSensitive
 
+    /**
+     * Decrypts exactly one secure record and commits it through the input connection.
+     *
+     * When "require device authentication before paste" is enabled, the paste goes through the
+     * shared [SecureUnlockGate] first and fails closed (no decryption) when the gate is
+     * unavailable, the user cancels or the system refuses to show the credential prompt.
+     */
+    private val securePasteController by lazy {
+        SecureClipboardPasteController(
+            service = service,
+            readRecordText = { id -> ClipboardManager.readText(id) },
+            requireAuthentication = {
+                AppPrefs.getInstance().security.secureClipboardRequireAuth.getValue()
+            },
+            authenticate = {
+                when (SecureUnlockGate.requireAuthIfEnabled(context, requireAuth = true, timeoutMs = DEVICE_AUTH_TIMEOUT_MS)) {
+                    SecureUnlockGate.AuthCheckResult.Allowed -> SecurePasteAuthResult.Success
+                    SecureUnlockGate.AuthCheckResult.Unavailable -> SecurePasteAuthResult.Unavailable
+                    SecureUnlockGate.AuthCheckResult.Failed -> SecurePasteAuthResult.Failed
+                }
+            },
+        )
+    }
+
     private val clipboardEntryRadius by ThemeManager.prefs.clipboardEntryRadius
 
     private val clipboardEntriesPager by lazy {
@@ -322,6 +353,12 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
 
             override fun onShare(entry: ClipboardEntry) {
+                // Secure records must never be exported: the stored value is ciphertext and the
+                // panel only has a masked label. The menu item is disabled as well.
+                if (entry.secure) {
+                    showMessage(R.string.secure_entry_share_disabled)
+                    return
+                }
                 val target = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, entry.text)
@@ -332,6 +369,10 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 service.startActivity(chooser)
             }
 
+            override fun onReveal(id: Int) {
+                revealSecureEntry(id)
+            }
+
             override fun onDelete(id: Int) {
                 service.lifecycleScope.launch {
                     ClipboardManager.delete(id)
@@ -340,6 +381,10 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
 
             override fun onPaste(entry: ClipboardEntry) {
+                if (entry.secure) {
+                    pasteSecureEntry(entry.id)
+                    return
+                }
                 service.commitText(entry.text)
                 if (clipboardReturnAfterPaste) windowManager.attachWindow(KeyboardWindow)
             }
@@ -593,7 +638,103 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
     }
 
+    private var revealDialog: AlertDialog? = null
+
+    /**
+     * Secure entries are ciphertext at rest: decrypt exactly one record, verify that the input
+     * session is still the one the user started from and commit through the input connection.
+     * The system clipboard is never written and the plaintext is not retained.
+     */
+    private fun pasteSecureEntry(id: Int) {
+        service.lifecycleScope.launch {
+            when (securePasteController.paste(id)) {
+                SecurePasteResult.Success -> {
+                    if (clipboardReturnAfterPaste) windowManager.attachWindow(KeyboardWindow)
+                }
+
+                SecurePasteResult.NoInputConnection,
+                SecurePasteResult.SessionChanged,
+                SecurePasteResult.RecordUnavailable,
+                SecurePasteResult.Failed -> showMessage(R.string.secure_paste_failed)
+
+                SecurePasteResult.AuthenticationUnavailable ->
+                    showMessage(R.string.secure_paste_auth_unavailable)
+
+                SecurePasteResult.AuthenticationFailed -> showMessage(R.string.auth_failed)
+            }
+        }
+    }
+
+    /**
+     * One-shot reveal: decrypt a single record on demand and display it in a dialog. The plaintext
+     * is not cached anywhere, and the dialog offers no copy/export action.
+     */
+    private fun revealSecureEntry(id: Int) {
+        service.lifecycleScope.launch {
+            when (SecureUnlockGate.requireAuthIfEnabled(context, timeoutMs = DEVICE_AUTH_TIMEOUT_MS)) {
+                SecureUnlockGate.AuthCheckResult.Allowed -> Unit
+                SecureUnlockGate.AuthCheckResult.Unavailable -> {
+                    showMessage(R.string.secure_paste_auth_unavailable)
+                    return@launch
+                }
+
+                SecureUnlockGate.AuthCheckResult.Failed -> {
+                    showMessage(R.string.auth_failed)
+                    return@launch
+                }
+            }
+            val text = try {
+                ClipboardManager.readText(id)
+            } catch (e: Exception) {
+                null
+            }
+            if (text == null) {
+                showMessage(R.string.secure_paste_failed)
+                return@launch
+            }
+            val dialog = AlertDialog.Builder(context)
+                .setTitle(R.string.secure_entry_reveal)
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .create()
+            // The revealed plaintext must not show up in screenshots or the recents thumbnail.
+            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            dialog.setOnDismissListener {
+                if (revealDialog === dialog) revealDialog = null
+            }
+            revealDialog = dialog
+            try {
+                service.showDialog(dialog)
+            } catch (e: Exception) {
+                revealDialog = null
+                showMessage(R.string.secure_paste_failed)
+            }
+        }
+    }
+
+    private fun showMessage(@StringRes resId: Int) {
+        snackbarInstance?.dismiss()
+        snackbarInstance = Snackbar.make(
+            snackbarCtx, ui.root, context.getString(resId), Snackbar.LENGTH_SHORT
+        )
+            .setBackgroundTint(theme.popupBackgroundColor)
+            .setTextColor(theme.popupTextColor)
+            .apply { show() }
+    }
+
+    private var addedSecureFlag = false
+
     override fun onAttached() {
+        if (ClipboardManager.isSecureMode) {
+            service.window.window?.let { window ->
+                val flag = WindowManager.LayoutParams.FLAG_SECURE
+                if (window.attributes.flags and flag == 0) {
+                    window.addFlags(flag)
+                    addedSecureFlag = true
+                }
+            }
+        }
+        ui.emptyUi.setSecureMode(ClipboardManager.isSecureMode)
         clearPendingImageDismiss()
         ClipboardManager.pruneExpired()
         org.fcitx.fcitx5.android.ifboard.clipsync.PinSync.check(20_000L) // 打开面板就想看到别处刚固定的
@@ -637,6 +778,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
     private fun loadImages() {
         imageLoadJob?.cancel()
+        if (ClipboardManager.isSecureMode) return
         imageLoadJob = service.lifecycleScope.launch {
             val images = withContext(Dispatchers.IO) { ClipboardImages.load(context) }
             imageAdapter.submit(images)
@@ -646,6 +788,12 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     override fun onDetached() {
+        if (addedSecureFlag) {
+            service.window.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            addedSecureFlag = false
+        }
+        revealDialog?.dismiss()
+        revealDialog = null
         Screenshots.onChanged = null
         ClipboardImages.removeOnScreenshotListener(screenshotListener)
         imageLoadJob?.cancel()
@@ -669,6 +817,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     companion object {
+        private const val DEVICE_AUTH_TIMEOUT_MS = 120_000L
         private val SYNC_WATCHED_KEYS = setOf(
             Features.PREF_SYNC,
             ClipboardSyncBarState.PREF_SHOW_PANEL_SYNC,

@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.category
 
+import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import org.fcitx.fcitx5.android.input.clipboard.Screenshots
 import org.fcitx.fcitx5.android.ui.main.PhotoPermissionActivity
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
@@ -78,6 +79,15 @@ class CategoryClipboardFragment : CategoryPreferenceFragment(AppPrefs.getInstanc
         val ctx = screen.context
 
         screen.addSection("剪贴板") {
+            addPreference(androidx.preference.Preference(ctx).apply {
+                setTitle(R.string.secure_clipboard)
+                setSummary(R.string.secure_clipboard_enable_summary)
+                setIcon(R.drawable.ic_shield_24)
+                setOnPreferenceClickListener {
+                    navigateWithAnim(SettingsRoute.Security)
+                    true
+                }
+            })
             masterPref = SwitchPreferenceCompat(ctx).apply {
                 key = AppPrefs.getInstance().clipboard.clipboardListening.key
                 title = "剪贴板"

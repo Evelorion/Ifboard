@@ -40,7 +40,8 @@ object Features {
     val transferAvailable: Boolean get() = transferEnabled && ClipSync.isPaired()
 
     /** 剪贴板历史关掉后没有内容可同步，入口也一起收起 */
-    val clipSyncAvailable: Boolean get() = syncEnabled && clipboardAvailable && ClipSync.isPaired()
+    val clipSyncAvailable: Boolean get() = syncEnabled && clipboardAvailable &&
+        !AppPrefs.getInstance().security.secureClipboardEnabled.getValue() && ClipSync.isPaired()
 
     val clipboardAvailable: Boolean get() = AppPrefs.getInstance().clipboard.clipboardListening.getValue()
 

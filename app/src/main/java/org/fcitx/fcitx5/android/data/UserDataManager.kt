@@ -11,7 +11,6 @@ import kotlinx.serialization.json.encodeToStream
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.ifboard.WanxiangDict
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.ifboard.SecretStore
 import org.fcitx.fcitx5.android.utils.Const
 import org.fcitx.fcitx5.android.utils.appContext
@@ -41,6 +40,10 @@ object UserDataManager {
         val exportTime: Long
     )
 
+    private fun isClipboardDatabaseFile(name: String): Boolean =
+        name == "clbdb" || name.startsWith("clbdb-") ||
+                name == "secure_clbdb" || name.startsWith("secure_clbdb-")
+
     private fun writeFileTree(srcDir: File, destPrefix: String, dest: ZipOutputStream, skip: (String) -> Boolean = { false }) {
         dest.putNextEntry(ZipEntry("$destPrefix/"))
         srcDir.walkTopDown().onEnter { !skip(it.relativeTo(srcDir).invariantSeparatorsPath) }.forEach { f ->
@@ -58,7 +61,8 @@ object UserDataManager {
 
     /** 能重新下载或重新生成的、只属于这台设备的，都不放进备份 */
     private fun skipExternal(cloud: Boolean): (String) -> Boolean = { path ->
-        path == "data/rime/build" || path == "data/rime/installation.yaml" || path == "data/rime/.temp.userdb" ||
+        path == "secure-exports" || path.endsWith(".fcsc", ignoreCase = true) ||
+            path == "data/rime/build" || path == "data/rime/installation.yaml" || path == "data/rime/.temp.userdb" ||
             path.endsWith(".gram") || path.endsWith(".part") ||
             path in downloadedDirs ||
             File(externalDir, path).let { it.isFile && it.length() > MAX_FILE } ||
@@ -95,7 +99,7 @@ object UserDataManager {
                 zipStream.write(PrefsBackup.withoutPrivate(mainPrefs.readBytes()))
             }
             // databases
-            if (!cloud) writeFileTree(dataBasesDir, "databases", zipStream)
+            if (!cloud) writeFileTree(dataBasesDir, "databases", zipStream, ::isClipboardDatabaseFile)
             // external
             writeFileTree(externalDir, "external", zipStream, skipExternal(cloud))
             // recently_used moved to SharedPreference and shoud not be exported
@@ -163,6 +167,7 @@ object UserDataManager {
                 if (metadata.packageName != BuildConfig.APPLICATION_ID)
                     errorRuntime(R.string.exception_user_data_package_name_mismatch)
                 val external = File(tempDir, "external")
+                require(!File(external, "secure-exports").exists()) { "Use secure clipboard import for encrypted backups" }
                 // 旧版备份里可能带着设备号和编译结果
                 File(external, "data/rime/installation.yaml").delete()
                 File(external, "data/rime/build").deleteRecursively()
@@ -177,12 +182,9 @@ object UserDataManager {
                 File(tempDir, "shared_prefs/$SECRETS").delete()
                 onReplace()
                 val databases = File(tempDir, "databases")
-                if (File(databases, "clbdb").isFile) {
-                    // 数据库和它的日志文件要一起换，留下旧日志会把新的弄坏
-                    ClipboardManager.closeForRestore()
-                    dataBasesDir.listFiles { f -> f.name.startsWith("clbdb") }?.forEach { it.delete() }
+                databases.listFiles()?.filter { it.isFile && !isClipboardDatabaseFile(it.name) }?.forEach { file ->
+                    file.copyTo(File(dataBasesDir, file.name), overwrite = true)
                 }
-                copyDir(databases, dataBasesDir)
                 copyDir(external, externalDir)
                 WanxiangDict.dropIfMissing(appContext)
                 // 恢复的配置可能比编译结果旧，删掉编译结果让引擎重新准备

@@ -430,7 +430,7 @@ object ClipSync {
 
     /** 本机复制了文字（由剪贴板监听调用） */
     fun onLocalText(text: String) {
-        if (!isEnabled() || text.isEmpty()) return
+        if (clips.isSecureMode || !isEnabled() || text.isEmpty()) return
         val bytes = text.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_LAN_ITEM) return
         publish("text/plain", bytes)
@@ -639,6 +639,7 @@ object ClipSync {
 
     /** 现在剪贴板里的内容；空的、读不到或太大时返回 null */
     private fun readLocalClip(): LocalClip? {
+        if (clips.isSecureMode) return null
         val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = runCatching { cm.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 } ?: return null
         val at = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) clip.description.timestamp else System.currentTimeMillis()
@@ -761,6 +762,7 @@ object ClipSync {
      * @return 给用户看的结果
      */
     suspend fun syncClipboard(): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        if (clips.isSecureMode) return@withContext "安全剪贴板已暂停同步"
         PinSync.check()
         val since = maxOf(System.currentTimeMillis() - MANUAL_WINDOW_MS, sp.getLong(PREF_KNOWN_SINCE, System.currentTimeMillis()))
         val got = fetchRecent() ?: return@withContext if (hasInternet()) "没连上其他设备" else "现在没有网络"
@@ -860,7 +862,7 @@ object ClipSync {
 
     /** [force]：手动同步挑中了这条，要放进剪贴板 */
     private fun applyRemote(m: ClipMessage, via: String, force: Boolean = false) {
-        if (!org.fcitx.fcitx5.android.ifboard.Features.clipboardAvailable) return
+        if (clips.isSecureMode || !org.fcitx.fcitx5.android.ifboard.Features.clipboardAvailable) return
         val id = m.str("id") ?: return
         val mime = m.str("mime") ?: "text/plain"
         val body = m.body
@@ -911,6 +913,7 @@ object ClipSync {
         }
         main.post {
             runCatching {
+                if (clips.isSecureMode) return@post
                 suppressed[hash] = android.os.SystemClock.elapsedRealtime() + 10_000L
                 val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(clip)

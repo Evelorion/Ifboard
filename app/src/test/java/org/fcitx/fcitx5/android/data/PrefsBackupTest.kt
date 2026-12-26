@@ -8,6 +8,16 @@ class PrefsBackupTest {
     private fun xml(vararg items: String) =
         "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n${items.joinToString("\n")}\n</map>".toByteArray()
 
+    @Test
+    fun secureClipboardPolicyStaysLocal() {
+        val local = xml("""<boolean name="secure_clipboard_require_auth" value="true" />""")
+        val remote = xml("""<boolean name="secure_clipboard_allow_plugins" value="true" />""")
+        assertFalse(PrefsBackup.withoutPrivate(local).decodeToString().contains("secure_clipboard_"))
+        val merged = PrefsBackup.merge(remote, local).decodeToString()
+        assertTrue(merged.contains("secure_clipboard_require_auth"))
+        assertFalse(merged.contains("secure_clipboard_allow_plugins"))
+    }
+
     private val backup = xml(
         "<string name=\"ifb_sync_method\">webdav</string>",
         "<string name=\"ifb_clip_pair_v3\">OLD-PAIR</string>",

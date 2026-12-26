@@ -4,6 +4,10 @@
  */
 package org.fcitx.fcitx5.android.ui.main
 
+import android.view.WindowManager
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.ui.securecapture.SecureUnlockGate
+import org.fcitx.fcitx5.android.utils.toast
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -33,16 +37,23 @@ class ClipboardEditActivity : Activity() {
 
     private var entryId: Int = -1
     private var entrySensitive: Boolean = false
+    private var authenticating = false
+    private val secure by lazy { ClipboardManager.isSecureMode }
     private var finishing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         org.fcitx.fcitx5.android.utils.UiLanguage.legacyApply(resources)
         super.onCreate(savedInstanceState)
+        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.attributes.gravity = Gravity.TOP
         val binding = ActivityClipboardEditBinding.inflate(layoutInflater).apply {
             editText = clipboardEditText
             clipboardEditCancel.setOnClickListener { finish() }
             clipboardEditOk.setOnClickListener { finishEditing() }
+            if (secure) {
+                clipboardEditCopy.isEnabled = false
+                editText.isSaveEnabled = false
+            }
             clipboardEditCopy.setOnClickListener { finishEditing(copy = true) }
         }
         setContentView(binding.root)
@@ -51,12 +62,12 @@ class ClipboardEditActivity : Activity() {
     }
 
     private fun finishEditing(copy: Boolean = false) {
-        if (finishing) return
+        if (finishing || authenticating || entryId < 0 || secure != ClipboardManager.isSecureMode) return
         finishing = true
         val str = editText.str
         scope.launch {
             ClipboardManager.updateText(entryId, str)
-            if (copy) {
+            if (copy && !secure && !ClipboardManager.isSecureMode) {
                 val clip = ClipData.newPlainText("", str).apply {
                     if (entrySensitive) {
                         val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -87,20 +98,55 @@ class ClipboardEditActivity : Activity() {
     }
 
     private fun processIntent(intent: Intent) {
+        if (authenticating) return
         scope.launch {
-            intent.run {
+            val id = intent.run {
                 if (getBooleanExtra(LAST_ENTRY, false)) {
-                    ClipboardManager.lastEntry
+                    ClipboardManager.lastEntry?.id ?: -1
                 } else {
-                    ClipboardManager.get(getIntExtra(ENTRY_ID, -1))
+                    getIntExtra(ENTRY_ID, -1)
                 }
-            }?.let { setEntry(it) }
+            }
+            if (id < 0 || secure != ClipboardManager.isSecureMode) return@launch
+            if (ClipboardManager.isSecureMode) {
+                entryId = -1
+                editText.text = null
+                authenticating = true
+                val auth = try {
+                    SecureUnlockGate.requireAuthIfEnabled(this@ClipboardEditActivity)
+                } finally {
+                    authenticating = false
+                }
+                if (isFinishing || isDestroyed) return@launch
+                when (auth) {
+                    SecureUnlockGate.AuthCheckResult.Allowed -> Unit
+                    SecureUnlockGate.AuthCheckResult.Unavailable -> {
+                        toast(R.string.secure_paste_auth_unavailable)
+                        finish()
+                        return@launch
+                    }
+
+                    SecureUnlockGate.AuthCheckResult.Failed -> {
+                        toast(R.string.auth_failed)
+                        finish()
+                        return@launch
+                    }
+                }
+            }
+            // get(id) only returns the masked display item in secure mode, so read exactly one
+            // record with readEntry(id); the plaintext lives only as long as this activity.
+            val entry = ClipboardManager.readEntry(id)
+            if (entry == null) {
+                finish()
+                return@launch
+            }
+            setEntry(entry)
         }
     }
 
     override fun onStop() {
         super.onStop()
-        finish()
+        if (!authenticating) finish()
     }
 
     override fun onDestroy() {

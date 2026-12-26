@@ -243,7 +243,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             extData: String,
             extCache: String,
             extDomains: Array<String>
-        )
+        ): Boolean
 
         @JvmStatic
         external fun getFcitxTranslation(domain: String, str: String): String
@@ -421,8 +421,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     }
 
     private val dispatcher = FcitxDispatcher(object : FcitxDispatcher.FcitxController {
-        override fun nativeStartup() {
-            DataManager.sync()
+        private fun invokeStartupFcitx(): Boolean {
             val locale = Locales.fcitxLocale
             val dataDir = DataManager.dataDir.absolutePath
             val plugins = DataManager.getLoadedPlugins()
@@ -447,7 +446,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                extDomains=${extDomains.joinToString()}
             """.trimIndent()
             )
-            with(FcitxApplication.getInstance().directBootAwareContext) {
+            return with(FcitxApplication.getInstance().directBootAwareContext) {
                 startupFcitx(
                     locale,
                     dataDir,
@@ -456,6 +455,17 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                     (externalCacheDir ?: cacheDir).absolutePath,
                     extDomains.toTypedArray()
                 )
+            }
+        }
+
+        override fun nativeStartup() {
+            DataManager.sync()
+            if (!invokeStartupFcitx()) {
+                Timber.e("startupFcitx failed to load androidfrontend, rebuilding dataDir and retrying once...")
+                DataManager.deleteAndSync()
+                if (!invokeStartupFcitx()) {
+                    throw IllegalStateException("Failed to start fcitx5: androidfrontend addon could not be loaded")
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 lifecycle.launchWhenReady {
@@ -485,6 +495,10 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     @Keep
     private val onClipboardUpdate = ClipboardManager.OnClipboardUpdateListener {
+        // Secure entries must never be mirrored into the fcitx engine clipboard: the native
+        // clipboard module keeps plaintext in memory and exposes it to engine addons. Safe
+        // paste goes through InputConnection only (see SecureClipboardPasteController).
+        if (it.secure) return@OnClipboardUpdateListener
         lifecycle.launchWhenReady { setClipboard(it.text, it.sensitive) }
     }
 

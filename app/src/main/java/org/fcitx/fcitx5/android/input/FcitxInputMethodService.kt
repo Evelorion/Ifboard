@@ -1446,7 +1446,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             return true
         }
-        Timber.d("Skipped KeyEvent: $event")
+        Timber.d("Skipped KeyEvent: action=${event.action} deviceId=${event.deviceId} isSystem=${event.isSystem}")
         return false
     }
 
@@ -1838,7 +1838,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         } else {
             // composing text content changed
-            Timber.d("updateComposingText: '$text' lastSelection=$lastSelection")
+            Timber.d("updateComposingText: len=${text.length} cursor=${text.cursor} lastSelection=$lastSelection")
             if (text.isEmpty()) {
                 if (composing.isEmpty()) {
                     // do not reset saved selection range when incoming composing
