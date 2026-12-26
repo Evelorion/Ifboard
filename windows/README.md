@@ -1,16 +1,16 @@
 # Ifboard 电脑版（Windows）
 
-本分支的 [Windows 安全剪贴板测试包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.3-win-beta.1) 包含控制中心和运行时。使用前请看 [功能与限制](SECURE-CLIPBOARD.md)。以下完整安装包说明来自上游。
+本分支的 [Windows 完整安装包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.3-win-beta.2) 包含输入引擎、部署工具、雾凇拼音和安全剪贴板控制中心。使用前请看 [功能与限制](SECURE-CLIPBOARD.md)。
 
 一个安装包装好输入法和控制中心，和手机上的 Ifboard 互通剪贴板、词库、设置和文件。输入引擎由 [小狼毫](https://github.com/rime/weasel) 修改而来（Rime），源码在 [`windows-engine` 分支](https://github.com/Wlaina/Ifboard/tree/windows-engine)。
 
 ## 安装
 
-1. 到 [Releases](https://github.com/Wlaina/Ifboard/releases/latest) 下载 `Ifboard-Windows-Setup-<版本>.exe`。
+1. 到 [Releases](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.3-win-beta.2) 下载 `Ifboard-Windows-Setup-<版本>.exe`。
 2. 双击安装。只装这一个就够了，输入引擎已经在里面，也只有它一个要更新和卸载。
 3. 装好后按 `Win+Space` 切换输入法就能用。控制中心：右键任务栏的「中 / 英」选「打开 Ifboard」，或者从开始菜单打开。
 
-升级直接装新版本，设置、词库和下载过的模型都会保留。1.6.x 及以前会另外装一个「小狼毫输入法」，升级时会自动移除。
+升级直接装新版本，设置、词库和下载过的模型都会保留。1.6.x 及以前会另外装一个「小狼毫输入法」，升级时确认后会替换它。
 
 如果你自己另外装过小狼毫：Ifboard 和它共用 `%APPDATA%\Rime` 里的词库，不能同时用，安装时会先问你要不要换成 Ifboard。
 

@@ -1,10 +1,24 @@
 ﻿#define MyAppName "Ifboard"
-#define MyAppVersion "1.7.3"
+#define MyAppVersion "1.7.3-beta.2"
 #define MyAppPublisher "Ifboard"
 #define MyAppURL "https://github.com/Evelorion/Ifboard"
 #define MyAppExeName "IfboardWin.exe"
 
+#if !FileExists("..\engine\IfboardEngine.exe") || !FileExists("..\engine\IfboardDeployer.exe") || !FileExists("..\engine\IfboardEngineSetup.exe")
+  #error Missing Ifboard engine, deployer or engine installer
+#endif
+#if !FileExists("..\engine\rime.dll") || !FileExists("..\engine\ifboardtsf.dll") || !FileExists("..\engine\ifboardtsfx64.dll") || !FileExists("..\engine\IfboardLanguageProfile.ps1")
+  #error Missing Rime, TSF or language profile components
+#endif
+#if !FileExists("..\stage-public\rime-data\rime_ice.schema.yaml") || !FileExists("..\stage-public\rime-data\rime_ice.dict.yaml") || !FileExists("..\stage-public\rime-data\cn_dicts\base.dict.yaml") || !FileExists("..\stage-public\rime-data\double_pinyin_flypy.schema.yaml")
+  #error Stage the public Rime dictionaries before building the installer
+#endif
+#if !FileExists("..\dist\IfboardWin-win-x64\IfboardWin.exe") || !FileExists("..\dist\IfboardWin-win-x64\IfboardWin.dll")
+  #error Missing Ifboard control center
+#endif
+
 [Setup]
+VersionInfoVersion=1.7.3.2
 AppId={{8F64B3A2-6D14-4C93-B94D-7F35D77A120E}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -50,7 +64,7 @@ ErrorTitle=错误
 ExitSetupTitle=退出安装
 ExitSetupMessage=安装还没有完成，现在退出就不会装上。%n%n以后可以再运行一次安装程序。%n%n确定退出吗？
 WelcomeLabel1=欢迎使用 [name] 安装向导
-WelcomeLabel2=将在这台电脑上安装 Ifboard：Ifboard 输入法、雾凇拼音词库和控制中心。%n%n语法模型（约 400 MB）可以装好后在控制中心下载，不装也能正常打字。%n%n从旧版升级时，设置、学到的词和已下载的模型都会保留；以前一起装的「小狼毫输入法」不再需要，会自动移除。
+WelcomeLabel2=将在这台电脑上安装 Ifboard：Ifboard 输入法、雾凇拼音词库和控制中心。%n%n语法模型（约 400 MB）可以装好后在控制中心下载，不装也能正常打字。%n%n从旧版升级时，设置、学到的词和已下载的模型都会保留；若装有小狼毫，确认继续安装后将替换它。
 ClickNext=点「下一步」继续，点「取消」退出安装。
 ButtonNext=下一步 >
 ButtonBack=< 上一步
@@ -124,6 +138,7 @@ WizardUninstalling=正在卸载
 StatusUninstalling=正在卸载 %1…
 
 [Tasks]
+Name: "lanaccess"; Description: "允许控制中心在专用网络接收局域网同步连接"; GroupDescription: "附加选项:"; Flags: unchecked
 Name: "desktopicon"; Description: "在桌面创建「Ifboard 控制中心」快捷方式"; GroupDescription: "附加选项:"
 Name: "autostart"; Description: "开机后在后台运行（剪贴板面板、手机同步、自动换肤都靠它，占用很低）"; GroupDescription: "附加选项:"
 Name: "removemspin"; Description: "移除 Windows 微软拼音（仅保留 Ifboard，避免 Ctrl+Space 抢占）"; GroupDescription: "附加选项:"; Flags: unchecked
@@ -151,8 +166,8 @@ Filename: "{code:GetOldWeaselUninstaller}"; Parameters: "/S _?={code:GetOldWease
 Filename: "taskkill.exe"; Parameters: "/F /IM IfboardEngine.exe /IM IfboardDeployer.exe /IM WeaselServer.exe /IM WeaselDeployer.exe"; Flags: runhidden waituntilterminated
 Filename: "powershell.exe"; Parameters: "{code:GetPostInstallParams}"; StatusMsg: "正在准备词库，第一次安装大约要一两分钟，请稍等..."; Flags: runhidden waituntilterminated runasoriginaluser
 ; 剪贴板同步：只放行 Ifboard 控制中心本身的入站连接（TCP 47321 / UDP 47322，内容端到端加密）
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Ifboard Clipboard Sync"""; Flags: runhidden waituntilterminated
-Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Ifboard Clipboard Sync"" dir=in action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any"; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Ifboard Clipboard Sync"""; Tasks: lanaccess; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Ifboard Clipboard Sync"" dir=in action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=private remoteip=localsubnet"; Tasks: lanaccess; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--download-grammar"; Tasks: downloadgrammar; Flags: nowait runasoriginaluser skipifsilent
 Filename: "{app}\{#MyAppExeName}"; Description: "立即打开 Ifboard 控制中心"; Tasks: not downloadgrammar; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--tray"; Tasks: autostart; Flags: nowait runasoriginaluser skipifnotsilent
@@ -172,7 +187,6 @@ Filename: "reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\Current
 [Code]
 const
   WeaselUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel';
-  IfboardUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F64B3A2-6D14-4C93-B94D-7F35D77A120E}_is1';
   EngineKey = 'Software\Ifboard\Engine';
 
 var
@@ -241,11 +255,11 @@ end;
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  // 自己装过小狼毫、第一次装 Ifboard 的人：两个输入法共用同一份词库，不能同时用，先问一声
-  if (GetOldWeaselUninstaller('') <> '') and not RegKeyExists(HKLM64, IfboardUninstallKey) then
+  // 即使是升级也先确认，静默安装不得默认移除已有输入法。
+  if GetOldWeaselUninstaller('') <> '' then
     Result := SuppressibleMsgBox('这台电脑上装着「小狼毫输入法」。'#13#10#13#10 +
       'Ifboard 自带输入引擎，和小狼毫用同一份词库和设置，两个不能同时用。继续安装会用 Ifboard 换掉小狼毫，你的词库和学到的词都会保留。'#13#10#13#10 +
-      '要继续吗？', mbConfirmation, MB_OKCANCEL, IDOK) = IDOK;
+      '要继续吗？', mbConfirmation, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -35,6 +35,15 @@ if (Test-Path (Join-Path $iceDicts "cn_dicts")) {
     Write-Host "[Ifboard Stage] 雾凇中文词典使用 $iceDicts" -ForegroundColor Cyan
 }
 
+# 新版 OpenCC 的 group 必须明确指定匹配策略，仅补齐打包副本。
+$emojiPath = Join-Path $stageDir "opencc\emoji.json"
+$emoji = Get-Content -LiteralPath $emojiPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$group = $emoji.conversion_chain[0].dict
+if ($group.type -eq "group" -and !$group.match_policy) {
+    $group | Add-Member -NotePropertyName match_policy -NotePropertyValue short_circuit
+    [IO.File]::WriteAllText($emojiPath, ($emoji | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
+}
+
 # 2. 复制纯净上游单文件
 $filesToCopy = @(
     "default.yaml",
