@@ -18,7 +18,7 @@ class CategoryAutofillFragment : CategoryPreferenceFragment(AppPrefs.getInstance
     override fun buildPreferenceScreen(screen: PreferenceScreen) {
         val kb = AppPrefs.getInstance().keyboard
         screen.addSection("自动填充") {
-            addManaged(kb, "inline_suggestions", "ifb_inline_suggestions_compact", "ifb_inline_suggestions_place")
+            addManaged(kb, "pin_monica", "inline_suggestions", "ifb_inline_suggestions_compact", "ifb_inline_suggestions_place")
         }
         screen.addSection("密码框") {
             addManaged(kb, "toolbar_num_row_on_password")

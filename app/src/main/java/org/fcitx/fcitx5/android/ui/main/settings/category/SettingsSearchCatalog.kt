@@ -784,6 +784,15 @@ object SettingsSearchCatalog {
             keywords = "密码 数字行 工具栏 password number row mm szh"
         ),
         SearchableSettingItem(
+            id = "keys_pin_monica",
+            category = SettingsCategory.Autofill,
+            sectionTitle = "自动填充",
+            title = "常驻 Monica 按钮",
+            subtitle = "点按自动填充，长按打开 Monica",
+            targetKey = "pin_monica",
+            keywords = "密码管理器 Monica Pass 钥匙"
+        ),
+        SearchableSettingItem(
             id = "keys_inline_suggestions",
             category = SettingsCategory.Autofill,
             sectionTitle = "自动填充",

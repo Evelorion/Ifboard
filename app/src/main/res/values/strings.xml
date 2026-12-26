@@ -214,6 +214,10 @@
     <string name="horizontal_candidate_never_fill">Never fill width</string>
     <string name="horizontal_candidate_auto_fill">Fill width on demand</string>
     <string name="horizontal_candidate_always_fill">Always fill width</string>
+    <string name="monica_unavailable">Monica unavailable</string>
+    <string name="monica_requested">Autofill requested. Long press to open Monica if no suggestions appear.</string>
+    <string name="monica_manual">Long press to open Monica</string>
+    <string name="pin_monica">Keep Monica button visible</string>
     <string name="inline_suggestions">Show inline autofill suggestions</string>
     <string name="ifb_remember_number_pad">Remember last number pad</string>
     <string name="ifb_letter_key_shape">Letter key shape</string>

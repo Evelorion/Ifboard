@@ -213,6 +213,10 @@
     <string name="horizontal_candidate_never_fill">从不填充宽度</string>
     <string name="horizontal_candidate_auto_fill">按需填充宽度</string>
     <string name="horizontal_candidate_always_fill">总是填充宽度</string>
+    <string name="monica_unavailable">无法打开 Monica</string>
+    <string name="monica_requested">已请求自动填充，无建议时可长按打开 Monica</string>
+    <string name="monica_manual">请长按按钮打开 Monica</string>
+    <string name="pin_monica">常驻 Monica 按钮</string>
     <string name="inline_suggestions">显示内嵌自动填充建议</string>
     <string name="ifb_remember_number_pad">记住上次用的数字键盘</string>
     <string name="ifb_letter_key_shape">字母键盘按键形状</string>

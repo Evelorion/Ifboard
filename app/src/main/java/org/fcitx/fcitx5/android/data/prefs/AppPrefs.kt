@@ -197,6 +197,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         /** 剪贴板、文本编辑、表情等面板顶上的返回键放在右边（右手拇指更好按） */
         val panelBackButtonRight =
             switch(R.string.ifb_panel_back_right, "ifb_panel_back_right", false)
+        val pinMonica = switch(R.string.pin_monica, "pin_monica", true)
         val inlineSuggestions = switch(R.string.inline_suggestions, "inline_suggestions", true)
 
         /** 按 ?123 时打开上次用的数字键盘（符号页或九宫格数字），和 Gboard 一样 */

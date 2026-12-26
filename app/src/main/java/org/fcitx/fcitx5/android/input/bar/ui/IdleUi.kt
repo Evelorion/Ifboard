@@ -101,7 +101,7 @@ class IdleUi(
         }
     }
 
-    fun setAutofillKeyVisible(visible: Boolean, state: State = currentState) {
+    fun setAutofillKeyVisible(visible: Boolean, state: State = currentState, pinned: Boolean = false) {
         val onNumbers = visible && state == State.NumberRow
         if (onNumbers != (autofillNumberKey.visibility == View.VISIBLE)) {
             autofillNumberKey.visibility = if (onNumbers) View.VISIBLE else View.GONE
@@ -109,8 +109,8 @@ class IdleUi(
                 marginEnd = if (onNumbers) ctx.dp(KawaiiBarComponent.HEIGHT) else 0
             }
         }
-        val onVoice = visible && autofillPlace == AutofillPlace.VoiceKey
-        val key = if (visible && !onVoice && state == State.Toolbar) buttonsUi.lastKey() else null
+        val onVoice = visible && !pinned && autofillPlace == AutofillPlace.VoiceKey
+        val key = if (visible && !pinned && !onVoice && state == State.Toolbar) buttonsUi.lastKey() else null
         val beside = !buttonsUi.setStandIn(key, autofillSlot) && visible
         // 语音键让出位置后，它旁边的图标会自己补到最右边
         hideKeyboardButton.visibility = if (onVoice) View.GONE else View.VISIBLE

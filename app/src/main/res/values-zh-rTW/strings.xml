@@ -212,6 +212,10 @@
     <string name="horizontal_candidate_never_fill">從不填充寬度</string>
     <string name="horizontal_candidate_auto_fill">按需填充寬度</string>
     <string name="horizontal_candidate_always_fill">總是填充寬度</string>
+    <string name="monica_unavailable">無法開啟 Monica</string>
+    <string name="monica_requested">已請求自動填入，若無建議可長按開啟 Monica</string>
+    <string name="monica_manual">請長按按鈕開啟 Monica</string>
+    <string name="pin_monica">常駐 Monica 按鈕</string>
     <string name="inline_suggestions">顯示內嵌自動填充建議</string>
     <string name="delete_all_except_pinned">要刪除所有未置頂條目嗎？</string>
     <string name="num_items_deleted">已刪除 %1$d 項</string>

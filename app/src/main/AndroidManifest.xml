@@ -42,6 +42,7 @@
     <queries tools:node="removeAll" />
 
     <queries>
+        <package android:name="takagi.ru.monica" />
         <intent>
             <action android:name="${applicationId}.plugin.MANIFEST" />
         </intent>

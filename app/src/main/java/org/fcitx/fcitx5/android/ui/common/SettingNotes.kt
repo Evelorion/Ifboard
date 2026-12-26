@@ -23,6 +23,7 @@ object SettingNotes {
         // ---- 虚拟键盘 · 行为
         "reset_keyboard_on_focus_change" to "换输入框时从符号、表情页回到字母键盘",
         "expand_toolbar_by_default" to "没打字时也显示翻译、剪贴板等按钮",
+        "pin_monica" to "选择 Monica 为系统自动填充服务后，点按填充，长按打开 Monica",
         "inline_suggestions" to "账号建议直接出现在键盘顶部，左右划可以收起",
         "ifb_remember_number_pad" to "上次用九宫格数字，下次按 ?123 就直接打开它",
         "ifb_panel_back_right" to "剪贴板、表情等面板的返回键换到右边，右手更好按",

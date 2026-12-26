@@ -167,14 +167,41 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private fun inlineShown(): Boolean = isInlineSuggestionPresent &&
         (inlineChoice ?: !inlineCompact)
 
-    /** 图标要问系统要，放后台；第一次还没拿到时先显示小钥匙 */
+    // A new editor or response invalidates outstanding Android view inflation callbacks.
+    private var responseToken = Any()
+    private val pinMonica by prefs.keyboard.pinMonica
+    private val monicaPinned get() = pinMonica && shownAutofillApp?.isMonica == true
+    private var appLookup: Job? = null
+
+    private fun updateAutofillKey(state: IdleUi.State = idleUi.currentState) {
+        val pinned = monicaPinned
+        idleUi.setAutofillKeyVisible(
+            AutofillKeyPolicy.visible(pinned, isInlineSuggestionPresent, state == IdleUi.State.InlineSuggestion),
+            state, pinned
+        )
+    }
+
+    private fun openMonica(): Boolean {
+        if (!monicaPinned) return false
+        val opened = runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(AutofillApp.MONICA)
+                ?: return@runCatching false
+            service.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        if (!opened) context.toast(R.string.monica_unavailable)
+        return true
+    }
+
     private fun loadAutofillApp() {
-        service.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        appLookup?.cancel()
+        appLookup = service.lifecycleScope.launch(Dispatchers.Default) {
             val app = AutofillApp.load(context)
             if (app === shownAutofillApp) return@launch
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 shownAutofillApp = app
                 idleUi.setAutofillApp(app)
+                updateAutofillKey()
             }
         }
     }
@@ -334,7 +361,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             expandToolbarByDefault == isToolbarManuallyToggled -> IdleUi.State.Empty
             else -> IdleUi.State.Toolbar
         }
-        idleUi.setAutofillKeyVisible(isInlineSuggestionPresent && newState != IdleUi.State.InlineSuggestion, newState)
+        updateAutofillKey(newState)
         if (newState == idleUi.currentState) return
         idleUi.updateState(newState, fromUser)
     }
@@ -479,7 +506,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             }
         }
         // 菜单栏最右边的按钮可能变了，图标要换地方
-        idleUi.setAutofillKeyVisible(isInlineSuggestionPresent && idleUi.currentState != IdleUi.State.InlineSuggestion)
+        updateAutofillKey()
     }
 
     private val onQuickLayoutChanged: () -> Unit = { refreshToolbar() }
@@ -573,6 +600,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 // 刚复制的内容提示排在前面，点了就让位
                 isClipboardFresh = false
                 setInlineShown(true)
+                if (AutofillKeyPolicy.requestFill(monicaPinned, isInlineSuggestionPresent)) {
+                    // Ask the focused editor to request Autofill. No text or credentials pass through us.
+                    val sent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching {
+                        service.currentInputConnection?.performContextMenuAction(android.R.id.autofill) == true
+                    }.getOrDefault(false)
+                    context.toast(if (sent) R.string.monica_requested else R.string.monica_manual)
+                }
             }
             // 它占着别的按钮的位置，长按仍然是那个按钮的功能
             autofillSlot.setOnLongClickListener { v ->
@@ -580,7 +614,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     ?.let { quickActions.perform(it, v) }
                 true
             }
+            autofillNumberKey.setOnLongClickListener { openMonica() }
             autofillKey.setOnLongClickListener {
+                if (openMonica()) return@setOnLongClickListener true
                 if (hideKeyboardButton.visibility != View.VISIBLE) hideKeyboardButton.performClick()
                 true
             }
@@ -888,13 +924,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
         }
+        responseToken = Any()
         isCapabilityFlagsPassword = toolbarNumRowOnPassword && capFlags.has(CapabilityFlag.Password)
         isInlineSuggestionPresent = false
         // 同一个输入框被应用重启输入时，划走的不再弹回来
         val field = "${info.packageName}/${info.fieldId}/${info.inputType}"
         if (field != inlineField) inlineChoice = null
         inlineField = field
-        idleUi.setAutofillKeyVisible(false)
+        if (pinMonica) loadAutofillApp()
         numberRowState = NumberRowState.Auto
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             idleUi.inlineSuggestionsBar.clear()
@@ -1017,6 +1054,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     @RequiresApi(Build.VERSION_CODES.R)
     fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
+        val token = Any()
+        responseToken = token
         val suggestions = response.inlineSuggestions
         if (suggestions.isEmpty()) {
             isInlineSuggestionPresent = false
@@ -1040,7 +1079,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
         service.lifecycleScope.launch {
             val view = pinned?.let { inflateInlineContentView(it) }
-            current().idleUi.inlineSuggestionsBar.setPinnedView(view)
+            val bar = current()
+            if (bar.responseToken === token) bar.idleUi.inlineSuggestionsBar.setPinnedView(view)
         }
         service.lifecycleScope.launch {
             val views = scrollable.map { s ->
@@ -1048,7 +1088,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     inflateInlineContentView(s)
                 }
             }.awaitAll()
-            current().idleUi.inlineSuggestionsBar.setScrollableViews(views)
+            val bar = current()
+            if (bar.responseToken === token) bar.idleUi.inlineSuggestionsBar.setScrollableViews(views)
         }
         isInlineSuggestionPresent = true
         loadAutofillApp()
@@ -1067,6 +1108,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     @RequiresApi(Build.VERSION_CODES.R)
     fun adoptInlineSuggestions(old: KawaiiBarComponent) {
         if (!old.isInlineSuggestionPresent) return
+        responseToken = old.responseToken
         old.successor = this
         idleUi.inlineSuggestionsBar.adopt(old.idleUi.inlineSuggestionsBar)
         isInlineSuggestionPresent = true
