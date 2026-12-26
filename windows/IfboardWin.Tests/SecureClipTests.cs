@@ -1,0 +1,155 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using IfboardWin.Services;
+using Xunit;
+
+namespace IfboardWin.Tests;
+
+public sealed class SecureClipTests : IDisposable
+{
+    private readonly string dir = Directory.CreateTempSubdirectory("Ifboard-test-").FullName;
+    private readonly SecureClipStore store;
+    public SecureClipTests()
+    {
+        store = new(dir);
+        store.Configure(new());
+    }
+    public void Dispose() => Directory.Delete(dir, recursive: true);
+
+    [Fact]
+    public void ProtectedSnapshotSurvivesRestartWithoutPlaintext()
+    {
+        var marker = Guid.NewGuid().ToString("N");
+        store.Save(marker);
+        var entry = Assert.Single(store.Snapshot());
+        store.Pin(entry);
+        store.Save(marker, true);
+        var second = new SecureClipStore(dir);
+        second.Initialize();
+        Assert.True(second.Options is { Mask: true, Clear: true, AutoCapture: true });
+        var restored = Assert.Single(second.Snapshot());
+        Assert.True(restored.Pinned);
+        Assert.Equal(marker, restored.Text);
+        Assert.Equal("process_text", restored.Source);
+        foreach (var path in Directory.GetFiles(dir))
+            Assert.Equal(-1, File.ReadAllBytes(path).AsSpan().IndexOf(Encoding.UTF8.GetBytes(marker)));
+    }
+
+    [Fact]
+    public void CorruptVaultNeverOverwritten()
+    {
+        store.Save("original");
+        var file = Path.Combine(dir, "history.bin");
+        var data = File.ReadAllBytes(file);
+        data[^1] ^= 1;
+        File.WriteAllBytes(file, data);
+        Assert.ThrowsAny<CryptographicException>(() => store.Save("new"));
+        Assert.Equal(data, File.ReadAllBytes(file));
+    }
+
+    [Fact]
+    public void CorruptPolicyNeverRevertsToOrdinaryClipboard()
+    {
+        File.WriteAllBytes(Path.Combine(dir, "protection.bin"), [0, 1, 2]);
+        store.Initialize();
+        Assert.True(store.Enabled && store.PolicyError);
+        Assert.False(store.Options!.AutoCapture);
+        Assert.Throws<InvalidOperationException>(() => store.Snapshot());
+    }
+
+    [Fact]
+    public void ClearingRequiresSameSequenceAndSamePolicy()
+    {
+        var policy = new ClipPrivacy();
+        Assert.True(ClipboardSyncService.MayClear(policy, policy, 10, 10));
+        Assert.False(ClipboardSyncService.MayClear(policy, policy, 10, 11));
+        Assert.False(ClipboardSyncService.MayClear(policy, null, 10, 10));
+        Assert.False(ClipboardSyncService.MayClear(policy, policy with { }, 10, 10));
+        Assert.False(ClipboardSyncService.MayClear(policy, policy, 0, 0));
+        var compatible = new ClipPrivacy(Clear: false);
+        Assert.False(ClipboardSyncService.MayClear(compatible, compatible, 10, 10));
+    }
+
+    [Fact]
+    public void KeepPinnedOnExpiryAndClear()
+    {
+        var rows = new List<PrivateClip> { new("old","share",1,false), new("pin","share",1,true), new("new","share",864000000,false) };
+        Assert.Equal(1, SecureClipStore.Prune(rows,864000000));
+        Assert.Equal(2, rows.Count);
+        store.Save("pinned");
+        store.Pin(store.Snapshot()[0]);
+        store.Save("recent");
+        store.ClearRecent();
+        var kept = Assert.Single(store.Snapshot());
+        Assert.Equal("pinned", kept.Text);
+        store.Remove(kept);
+        Assert.Empty(store.Snapshot());
+    }
+
+    [Fact]
+    public void WrongPasswordOrChangedBackupCannotModifyVault()
+    {
+        store.Save("测试🥝");
+        var backup = store.Export("本地测试口令1234");
+        store.ClearRecent();
+        store.Save("keep");
+        Assert.ThrowsAny<CryptographicException>(() => store.Import(backup, "wrong-password"));
+        backup[^1] ^= 1;
+        Assert.ThrowsAny<CryptographicException>(() => store.Import(backup, "本地测试口令1234"));
+        Assert.Equal("keep", Assert.Single(store.Snapshot()).Text);
+        backup[^1] ^= 1;
+        Assert.Equal(1, store.Import(backup, "本地测试口令1234"));
+        Assert.Equal(0, store.Import(backup, "本地测试口令1234"));
+        Assert.Equal(2, store.Snapshot().Count);
+    }
+
+    [Fact]
+    public void InvalidTextAndBadBackupAreRejected()
+    {
+        foreach (var text in new[] { "  ", "\0", new string('x',100001) })
+            Assert.Throws<InvalidDataException>(() => store.Save(text));
+        Assert.Throws<InvalidDataException>(() => store.Import([1,2,3], "not-a-password"));
+        Assert.Empty(store.Snapshot());
+    }
+
+    [Fact]
+    public void PanelLoadsLockedWithNoPrivateText()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var app = new App();
+                app.InitializeComponent();
+                var window = new SecureClipWindow(default, new(), null);
+                Assert.False(window.Body.IsEnabled);
+                Assert.Empty(window.Rows.Items.Cast<object>());
+                Assert.Empty(window.Detail.Text);
+                window.Close();
+                app.Shutdown();
+            }
+            catch (Exception e) { error = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+        Assert.Null(error);
+    }
+
+    [Fact]
+    public void AndroidInterop()
+    {
+        const string password = "Ifboard-测试-1234";
+        const string sample = "安全摘录 😀\nsecond line";
+        // Produced by Android SecureClipboardExportCrypto.encrypt with the synthetic sample above.
+        var backup = Convert.FromBase64String("RkNTQy1FWFBPUlQBKJwryKeFiuVT9bVO60mrL8k+756mID4eBIyUnT/jE05PVsyel+2d9StyDEKUIlAvvT8DNUZkisbefAgDkwp44L0NT62IRt3qbV6JAUeO0V8UX5Nkt0kHXoXrbcL/3kktIHlelwX13rlo3DyYLeRk4Ot7LU9WboODTRgfGTexEzqqBnhRY0csnln7WfLSw+8GM3n6Ey7fmiX8NMPEM1nBhvG3yd5MOFklnr5HRPaXVaqIKWm49P7tsYVeJ3geW/7Q6bm6VeImXm6Fog==");
+        Assert.Equal(1, store.Import(backup,password));
+        var item = Assert.Single(store.Snapshot());
+        Assert.Equal(sample, item.Text);
+        Assert.True(item.Pinned);
+        Assert.Equal("process_text", item.Source);
+    }
+}

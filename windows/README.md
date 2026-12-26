@@ -1,5 +1,7 @@
 # Ifboard 电脑版（Windows）
 
+本分支的 [Windows 安全剪贴板测试包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.3-win-beta.1) 包含控制中心和运行时。使用前请看 [功能与限制](SECURE-CLIPBOARD.md)。以下完整安装包说明来自上游。
+
 一个安装包装好输入法和控制中心，和手机上的 Ifboard 互通剪贴板、词库、设置和文件。输入引擎由 [小狼毫](https://github.com/rime/weasel) 修改而来（Rime），源码在 [`windows-engine` 分支](https://github.com/Wlaina/Ifboard/tree/windows-engine)。
 
 ## 安装

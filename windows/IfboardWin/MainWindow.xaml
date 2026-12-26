@@ -632,6 +632,29 @@
                                 </StackPanel>
                             </Border>
                             <StackPanel x:Name="ClipboardBodyPanel">
+                            <TextBlock Text="隐私与安全" Style="{StaticResource SectionTitleStyle}" />
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <theme:SettingRow Title="安全剪贴板" Hint="Alt+V 打开独立的本机加密历史，暂停剪贴板同步。普通历史与固定项保留在原处。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateEnabled" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                    <theme:SettingRow Title="自动转存文字" Hint="仅处理普通文字，跳过图片、文件和标记为敏感的内容。关闭后仍可使用安全摘录。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateCapture" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                    <theme:SettingRow Title="保存成功后清空系统剪贴板" Hint="关闭即为兼容模式，其他应用仍可读取。Windows 剪贴板历史和云同步可能保留副本。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateClear" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                    <theme:SettingRow Title="隐藏历史内容" Hint="在列表中只显示时间和字数，选中后可单独查看。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateMask" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                    <theme:SettingRow Title="打开面板时验证身份" Hint="使用 Windows Hello 验证。关闭面板后重新锁定。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateHello" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                    <theme:SettingRow Title="自动清理未固定记录" Hint="清理超过 7 天的未固定内容，已固定内容不受影响。" Keywords="安全 剪贴板 加密 隐私">
+                                        <CheckBox x:Name="PrivateExpire" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
+                                    </theme:SettingRow>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="剪贴板面板" Style="{StaticResource SectionTitleStyle}" />
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>

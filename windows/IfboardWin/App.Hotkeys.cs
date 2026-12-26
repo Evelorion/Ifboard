@@ -156,6 +156,7 @@ public partial class App
 
     private async Task PastePlainAsync(IntPtr target)
     {
+        if (SecureClipStore.Local.Enabled) { ShowClipPanel(); return; }
         string text;
         try { text = WinForms.Clipboard.GetText(WinForms.TextDataFormat.UnicodeText); }
         catch (ExternalException) { text = ""; }
@@ -173,6 +174,7 @@ public partial class App
 
     private async Task PastePinnedAsync(IntPtr target, int index)
     {
+        if (SecureClipStore.Local.Enabled) { SecureClipWindow.Toggle(target, index); return; }
         var pinned = ClipHistory.Split(ClipHistory.Snapshot(), "").Pinned;
         if (index >= pinned.Count)
         {

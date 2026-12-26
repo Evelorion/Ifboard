@@ -154,6 +154,7 @@ public partial class App : System.Windows.Application
         _ipcCts = new CancellationTokenSource();
         StartIpcPipeServer(_ipcCts.Token);
 
+        SecureClipStore.Local.Initialize();
         var settings = AppSettingsService.Load();
         WarmPaperPalette.ApplyToResources(Resources, settings);
         AppSettingsService.RefreshAutoStartPath();
@@ -187,6 +188,7 @@ public partial class App : System.Windows.Application
                 try { Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
             };
         SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+        SystemEvents.SessionSwitch += OnClipboardSessionSwitch;
         StartBackgroundMaintenance();
         // 加密连接：剪贴板同步或文件传输任何一个在用就启动
         if (Features.ConnectionNeeded(settings))
@@ -255,7 +257,7 @@ public partial class App : System.Windows.Application
     /// <summary>启动后在屏幕外预创建并预热剪贴板面板（不抢焦点、不闪烁）</summary>
     private void PrewarmClipPanel()
     {
-        if (_isExplicitExit || _clipPanel != null || !Features.ClipboardEnabled()) return;
+        if (SecureClipStore.Local.Enabled || _isExplicitExit || _clipPanel != null || !Features.ClipboardEnabled()) return;
         try
         {
             _clipPanel = new ClipPanelWindow();
@@ -265,6 +267,12 @@ public partial class App : System.Windows.Application
         {
             // 预热失败不阻塞启动，首次打开时按需创建
         }
+    }
+
+    private void OnClipboardSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect)
+            Dispatcher.BeginInvoke(SecureClipWindow.Dismiss);
     }
 
     private void SyncClipboardFeatureRuntime(AppSettings settings)
@@ -284,6 +292,7 @@ public partial class App : System.Windows.Application
 
     public void CloseClipPanelIfOpen()
     {
+        SecureClipWindow.Dismiss();
         if (_clipPanel == null) return;
         try
         {
@@ -297,6 +306,7 @@ public partial class App : System.Windows.Application
     public void ShowClipPanel()
     {
         if (_isExplicitExit || _clipPanelToggling || !Features.ClipboardEnabled()) return;
+        if (SecureClipStore.Local.Enabled) { SecureClipWindow.Toggle(GetForegroundWindow()); return; }
         _clipPanelToggling = true;
         try
         {
@@ -550,6 +560,7 @@ public partial class App : System.Windows.Application
         _lightWatcher?.Dispose();
         _lightWatcher = null;
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+        SystemEvents.SessionSwitch -= OnClipboardSessionSwitch;
         _themeDebounceCts?.Cancel();
         _trimCts?.Cancel();
         _ipcCts?.Cancel();
@@ -1050,6 +1061,11 @@ public partial class App : System.Windows.Application
         _autoBgTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _autoBgTimer.Tick += (_, _) => _ = TryAutoDailySyncAsync();
         _autoBgTimer.Tick += (_, _) => PinSync.Check(TimeSpan.FromMinutes(30));
+        _autoBgTimer.Tick += (_, _) =>
+        {
+            if (SecureClipStore.Local.Options?.Expire == true && DateTime.Now.Minute == 0)
+                _ = Task.Run(() => { try { SecureClipStore.Local.ExpireOld(); } catch { /* retry on next open */ } });
+        };
         _autoBgTimer.Start();
         ClipboardSyncService.CloudFilesChanged += OnCloudFilesChanged;
         PinSync.Restore();
@@ -1481,6 +1497,7 @@ public partial class App : System.Windows.Application
     public async Task ToggleClipboardSyncAsync()
     {
         var settings = AppSettingsService.Load();
+        if (SecureClipStore.Local.Enabled) { ShowTrayNotification("安全剪贴板", "保护期间已暂停剪贴板同步。"); return; }
         settings.ClipboardSyncEnabled = !settings.ClipboardSyncEnabled;
         AppSettingsService.Save(settings);
         var status = await ClipboardSyncService.StartAsync(Dispatcher);

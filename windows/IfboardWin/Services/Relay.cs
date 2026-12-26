@@ -278,6 +278,7 @@ public sealed partial class ClipboardSyncService
     /// <summary>经中转发出一条（保留原编号、时间、来源与设备名）；没连上或超过上限返回 false</summary>
     private async Task<bool> RelaySendAsync(ClipItem item)
     {
+        if (SecureClipStore.Local.Enabled) return false;
         var ws = _relayWs;
         if (ws == null || item.Data.Length > RelayMaxMsg - 4096) return false;
         var ok = await RelaySendOneAsync(ws, item);

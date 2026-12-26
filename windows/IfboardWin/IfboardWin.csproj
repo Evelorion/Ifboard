@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -16,9 +16,9 @@
     <AssemblyTitle>Ifboard</AssemblyTitle>
     <RootNamespace>IfboardWin</RootNamespace>
     <StartupObject>IfboardWin.Program</StartupObject>
-    <Version>1.7.2</Version>
-    <AssemblyVersion>1.7.2.0</AssemblyVersion>
-    <FileVersion>1.7.2.0</FileVersion>
+    <Version>1.7.3-beta.1</Version>
+    <AssemblyVersion>1.7.3.0</AssemblyVersion>
+    <FileVersion>1.7.3.0</FileVersion>
     <Company>Ifboard</Company>
     <Product>Ifboard</Product>
     <Description>Ifboard 控制中心（设置、词库、皮肤和多设备同步）</Description>

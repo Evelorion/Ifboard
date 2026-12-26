@@ -283,7 +283,7 @@ public sealed partial class ClipboardSyncService : IDisposable
             SetStatus("同步已关闭");
             return Status;
         }
-        var clipEnabled = settings.ClipboardFeatureEnabled && settings.ClipboardSyncEnabled;
+        var clipEnabled = !SecureClipStore.Local.Enabled && settings.ClipboardFeatureEnabled && settings.ClipboardSyncEnabled;
         if (!clipEnabled && !Features.TransferEnabled(settings))
         {
             SetStatus("未开启");
@@ -436,14 +436,17 @@ public sealed partial class ClipboardSyncService : IDisposable
         }
         if (_monitor != null) return;
         var debounce = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(200) };
+        ClipPrivacy? pendingPolicy = null;
         debounce.Tick += (_, _) =>
         {
             debounce.Stop();
-            ReadLocalClipboard();
+            if (ReferenceEquals(pendingPolicy, SecureClipStore.Local.Options)) ReadLocalClipboard();
         };
         var window = new ClipWindow(() =>
         {
             debounce.Stop();
+            pendingPolicy = SecureClipStore.Local.Options;
+            debounce.Interval = TimeSpan.FromMilliseconds(pendingPolicy == null ? 200 : 15);
             debounce.Start();
         });
         if (!AddClipboardFormatListener(window.Handle))
@@ -487,7 +490,7 @@ public sealed partial class ClipboardSyncService : IDisposable
         WinForms.Clipboard.SetDataObject(dobj, true);
     }
 
-    private static bool IsSensitiveClipboardObject(WinForms.IDataObject dobj)
+    private static bool IsSensitiveClipboardObject(WinForms.IDataObject dobj, bool strict = false)
     {
         try
         {
@@ -497,7 +500,7 @@ public sealed partial class ClipboardSyncService : IDisposable
         }
         catch
         {
-            // 部分程序提供的自定义格式在探测时可能抛出 COM 异常，按普通内容处理
+            if (strict) return true;
         }
         return false;
     }
@@ -548,6 +551,11 @@ public sealed partial class ClipboardSyncService : IDisposable
     private static void ReadLocalClipboard()
     {
         if (GetClipboardSequenceNumber() == _ownSequence) return; // 自己刚写进去的
+        if (SecureClipStore.Local.Options is { } policy)
+        {
+            _ = CaptureSecureAsync(policy, GetClipboardSequenceNumber());
+            return;
+        }
         byte[]? data = null;
         var mime = "";
         Drawing.Bitmap? bitmap = null;
@@ -604,6 +612,7 @@ public sealed partial class ClipboardSyncService : IDisposable
         }
         _ = Task.Run(() =>
         {
+            if (SecureClipStore.Local.Enabled) return Task.CompletedTask;
             var bytes = data;
             if (bitmap != null)
             {
@@ -652,6 +661,7 @@ public sealed partial class ClipboardSyncService : IDisposable
 
     private async Task PublishLocalAsync(ClipItem item)
     {
+        if (SecureClipStore.Local.Enabled) return;
         NoteClipTs(item.Ts);
         // 局域网和云中转同时发，各设备按 id 去重
         var viaRelay = RelaySendAsync(item);
@@ -910,6 +920,7 @@ public sealed partial class ClipboardSyncService : IDisposable
 
         _ui.BeginInvoke(() =>
         {
+            if (SecureClipStore.Local.Enabled) return;
             for (var attempt = 0; attempt < 4; attempt++)
             {
                 try
@@ -952,6 +963,7 @@ public sealed partial class ClipboardSyncService : IDisposable
     /// <summary>把面板里选中的一条放进本机剪贴板（界面线程调用）；不会再当作新复制发给手机</summary>
     public static bool PutOnClipboard(ClipEntry e)
     {
+        if (SecureClipStore.Local.Enabled) return false;
         for (var attempt = 0; attempt < 4; attempt++)
         {
             try
@@ -990,6 +1002,7 @@ public sealed partial class ClipboardSyncService : IDisposable
     /// </summary>
     public async Task<string> SyncNowAsync()
     {
+        if (SecureClipStore.Local.Enabled) return "安全剪贴板已暂停同步";
         var online = _sessions.Keys.ToList();
         foreach (var s in online.Where(x => x.Ver >= 2))
         {
@@ -1171,6 +1184,7 @@ public sealed partial class ClipboardSyncService : IDisposable
                         return;
                     case "syncreq":
                     {
+                        if (SecureClipStore.Local.Enabled) break;
                         // 手机点了「立即同步」：补发它错过的内容（同握手时的补发）
                         var lastId = m.Str("last");
                         List<ClipItem> missed;
@@ -1260,12 +1274,12 @@ public sealed partial class ClipboardSyncService : IDisposable
     }
 
     private Task SendClipAsync(Session s, ClipItem item, CancellationToken ct) =>
-        SendAsync(s, SessionMsg(s, item.Op,
+        SecureClipStore.Local.Enabled ? Task.CompletedTask : SendAsync(s, SessionMsg(s, item.Op,
             ItemHead(item),
             item.Data), ct);
 
     private Task SendPinsToAsync(Session s, CancellationToken ct) =>
-        SendAsync(s, SessionMsg(s, "pins", body: PinSync.Doc.Encode()), ct);
+        SecureClipStore.Local.Enabled ? Task.CompletedTask : SendAsync(s, SessionMsg(s, "pins", body: PinSync.Doc.Encode()), ct);
 
     /// <summary>把固定条目发给在线的手机</summary>
     internal async Task SendPinsAsync(object? except)
@@ -1485,6 +1499,7 @@ public sealed partial class ClipboardSyncService : IDisposable
 
     private void ScheduleDavPut(ClipItem item)
     {
+        if (SecureClipStore.Local.Enabled) return;
         if (_http == null) return;
         if (item.Data.Length > MaxDavItem && item.File == null && item.Mime.StartsWith("image/", StringComparison.Ordinal))
             item = ShrinkImageForDav(item) ?? item;

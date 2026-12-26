@@ -37,14 +37,14 @@ public static class Features
     public static bool ClipSyncAvailable(AppSettings? settings = null)
     {
         var s = settings ?? AppSettingsService.Load();
-        return s.SyncFeatureEnabled && s.ClipboardFeatureEnabled && ClipboardSyncService.IsPairedIn(s);
+        return !SecureClipStore.Local.Enabled && s.SyncFeatureEnabled && s.ClipboardFeatureEnabled && ClipboardSyncService.IsPairedIn(s);
     }
 
     /// <summary>剪贴板同步实际运行：同步总开关、剪贴板总开关、剪贴板同步开关均开启且已配对</summary>
     public static bool ClipSyncActive(AppSettings? settings = null)
     {
         var s = settings ?? AppSettingsService.Load();
-        return s.SyncFeatureEnabled && s.ClipboardFeatureEnabled && s.ClipboardSyncEnabled && ClipboardSyncService.IsPairedIn(s);
+        return !SecureClipStore.Local.Enabled && s.SyncFeatureEnabled && s.ClipboardFeatureEnabled && s.ClipboardSyncEnabled && ClipboardSyncService.IsPairedIn(s);
     }
 
     /// <summary>

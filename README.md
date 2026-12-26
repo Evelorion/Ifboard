@@ -2,11 +2,13 @@
 
 [下载 Android ARM64 发行版](https://github.com/Evelorion/Ifboard/releases/latest) · [上游 Ifboard](https://github.com/Wlaina/Ifboard) · [安全剪贴板来源](https://github.com/Evelorion/fcitx5-android-secure-clipboard)
 
-本分支基于 Ifboard 1.7.2，移植 Android 文字剪贴板加密和相关安全功能。发行版使用独立签名与包名 <code>io.github.wlaina.ifboard.secure</code>，可与上游版并存。两个应用的数据彼此独立。
+[Windows x64 安全剪贴板测试包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.3-win-beta.1) · [Windows 使用说明](windows/SECURE-CLIPBOARD.md)
+
+本分支基于 Ifboard 1.7.2，支持 Android 与 Windows 文字剪贴板加密及 .fcsc 备份互导。Android 发行版使用独立签名与包名 <code>io.github.wlaina.ifboard.secure</code>，可与上游版并存。两个应用的数据彼此独立。
 
 在 **剪贴板 → 安全剪贴板 → 启用安全剪贴板** 打开保护。启用后会迁移本应用的旧文字记录，校验成功后清除旧明文表。安全记录不进入跨设备剪贴板同步。换机前请在「隐私历史」中用口令导出加密备份，并单独保存文件和口令。
 
-普通复制先经过系统剪贴板，转存成功后默认清空。开启兼容模式会保留系统剪贴板内容，其他前台应用可能读取。敏感文字建议使用「安全摘录」。下面保留上游项目介绍，其他平台下载链接指向上游版本。
+普通复制先经过系统剪贴板，转存成功后默认清空。开启兼容模式会保留系统剪贴板内容，其他前台应用可能读取。敏感文字建议使用「安全摘录」。下面保留上游项目介绍和原版下载链接。
 
 ---
 

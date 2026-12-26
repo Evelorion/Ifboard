@@ -73,6 +73,7 @@ public sealed partial class ClipboardSyncService
 
     private async Task CloudPutClipAsync(ClipItem item)
     {
+        if (SecureClipStore.Local.Enabled) return;
         var od = OneDriveService.Current;
         if (od == null) return;
         try

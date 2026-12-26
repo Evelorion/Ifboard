@@ -1325,8 +1325,9 @@ public partial class MainWindow : Window
     {
         var s = AppSettingsService.Load();
         ClipboardFeatureCheck.IsChecked = s.ClipboardFeatureEnabled;
+        RefreshPrivacy();
         ClipboardBodyPanel.Visibility = s.ClipboardFeatureEnabled ? Visibility.Visible : Visibility.Collapsed;
-        ClipboardSyncSectionOnClipPage.Visibility = s.SyncFeatureEnabled ? Visibility.Visible : Visibility.Collapsed;
+        ClipboardSyncSectionOnClipPage.Visibility = s.SyncFeatureEnabled && !SecureClipStore.Local.Enabled ? Visibility.Visible : Visibility.Collapsed;
         ClipboardPageStatusText.Text = Features.ClipSyncActive(s) ? ShortClipStatus(ClipboardSyncService.Status) : "未开启";
         BindClipMaxFiles(s);
         BindClipPanelSpot(s);
@@ -2099,7 +2100,8 @@ public partial class MainWindow : Window
     {
         var s = AppSettingsService.Load();
         var on = s.ClipboardSyncEnabled;
-        ClipboardSyncCheck.IsChecked = on;
+        ClipboardSyncCheck.IsChecked = on && !SecureClipStore.Local.Enabled;
+        ClipboardSyncCheck.IsEnabled = !SecureClipStore.Local.Enabled;
         FileTransferEnabledCheck.IsChecked = s.FileTransferEnabled;
         UpdateClipStatus(Features.ClipSyncActive(s) ? ClipboardSyncService.Status : "未开启", Features.ClipSyncActive(s));
         RefreshOneDriveUi();
@@ -2192,7 +2194,7 @@ public partial class MainWindow : Window
 
         var canCloudBackup = primary != SyncPolicy.MethodLan && primaryConfigured;
         SetRowAvailable(SyncNowRow, Features.DictSyncAvailable(s, cfg));
-        SetRowAvailable(SyncPageClipRow, Features.ClipboardEnabled(s));
+        SetRowAvailable(SyncPageClipRow, Features.ClipboardEnabled(s) && !SecureClipStore.Local.Enabled);
         SetRowAvailable(TransferEntryRow, Features.TransferAvailable(s));
         SetRowAvailable(ClipSyncStatusRow, Features.ClipSyncActive(s) || isPaired);
         CloudBackupSection.Visibility = s.SyncFeatureEnabled && canCloudBackup ? Visibility.Visible : Visibility.Collapsed;
