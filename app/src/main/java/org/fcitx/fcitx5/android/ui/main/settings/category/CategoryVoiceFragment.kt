@@ -68,7 +68,7 @@ class CategoryVoiceFragment : CategoryPreferenceFragment(AppPrefs.getInstance().
             addManaged(AppPrefs.getInstance().keyboard, "preferred_voice_input")
             if (InputMethodUtil.listVoiceInputMethods().any { VoiceRoute.inlinePro(it.first.id, true) }) {
                 addSwitch(VoiceRoute.PREF_INLINE_PRO, "在 Ifboard 内使用 ASR 键盘 Pro",
-                    "首选语音输入选 ASR 键盘 Pro 后生效。由 Pro 按其模型设置处理声音，可能联网。关闭则切换到 Pro 键盘")
+                    "需在 Pro 输入设置中允许外部输入法联动（AIDL）。Ifboard 录音并交给 Pro 识别，可能联网。关闭则切换到 Pro 键盘")
             }
             addSwitch(SchemeChip.PREF_VOICE, "说话时显示当前方案", "菜单栏上的小标签，写着在用离线、AI 还是手机系统的识别")
         }

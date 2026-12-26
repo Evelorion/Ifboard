@@ -43,6 +43,7 @@
 
     <queries>
         <package android:name="takagi.ru.monica" />
+        <package android:name="com.brycewg.asrkb.pro" />
         <intent>
             <action android:name="${applicationId}.plugin.MANIFEST" />
         </intent>

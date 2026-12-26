@@ -18,7 +18,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
-import org.fcitx.fcitx5.android.input.voice.VoiceRoute
+import org.fcitx.fcitx5.android.ifboard.voice.ProVoiceSession
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.text.TextUtils
@@ -63,9 +63,9 @@ class VoiceBar(
     private var eosMs = 0L
     private var currentLang = ""
     /** 这次用谁来认：手机系统的识别服务、本机离线模型（sherpa-onnx），或者豆包 */
-    private enum class Mode { System, Offline, Doubao }
+    private enum class Mode { System, Offline, Doubao, Pro }
+    private var proSession: ProVoiceSession? = null
     private var mode = Mode.System
-    private var inlinePro = false
     /** 点了停止，正在把最后一句识别完 */
     private var finishing = false
 
@@ -217,7 +217,6 @@ class VoiceBar(
         lang.startsWith("zh") || lang.startsWith("en") || lang.startsWith("cmn") || lang.startsWith("yue")
 
     private fun pickMode(lang: String) = when {
-        inlinePro -> Mode.System
         chineseOrEnglish(lang) && DoubaoVoice.usable(service) -> Mode.Doubao
         offlineFits(lang) -> Mode.Offline
         else -> Mode.System
@@ -227,6 +226,10 @@ class VoiceBar(
     private fun stopEngine() = when (mode) {
         Mode.Offline -> OfflineAsr.stop()
         Mode.Doubao -> DoubaoVoice.stop()
+        Mode.Pro -> {
+            proSession?.close()
+            proSession = null
+        }
         Mode.System -> {}
     }
 
@@ -288,6 +291,7 @@ class VoiceBar(
     private fun showScheme(working: Boolean) = when (mode) {
         Mode.Offline -> scheme.show(VoiceRefiner.plan(service), working, VoiceRefiner.planShort(service))
         Mode.Doubao -> scheme.show("豆包", working)
+        Mode.Pro -> scheme.show("ASR Pro", working)
         Mode.System -> scheme.show(systemSchemeName(), working, if (preferOffline) systemSchemeName().replace("语音 · ", "") else null)
     }
 
@@ -305,7 +309,6 @@ class VoiceBar(
     }
 
     private fun systemSchemeName(): String {
-        if (inlinePro) return "ASR Pro"
         val pkg = systemServicePkg ?: resolveRecognitionService(service)?.packageName.orEmpty().also { systemServicePkg = it }
         val name = if (pkg == GoogleTtsPackage || pkg == GooglePackage) "谷歌语音" else "系统语音"
         return if (preferOffline) "$name · 离线" else name
@@ -391,7 +394,7 @@ class VoiceBar(
             eosMs = System.currentTimeMillis()
             pulse.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
             // 分段会话由 onSegmentResults 负责上屏，不能提前 cancel 掉整段会话
-            if (!inlinePro && !segmentedSession && lastPartial.isNotEmpty() && finalizedSeq != sessionSeq) {
+            if (!segmentedSession && lastPartial.isNotEmpty() && finalizedSeq != sessionSeq) {
                 handler.removeCallbacks(endFallbackRunnable)
                 // 已经松手了就多等一下完整的结果，反正不接着听
                 handler.postDelayed(endFallbackRunnable, if (finishing) 600L else 120L)
@@ -400,7 +403,7 @@ class VoiceBar(
         override fun onError(error: Int) {
             handler.removeCallbacks(endFallbackRunnable)
             listening = false
-            if (!inlinePro && !ready && !segmentedUnsupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            if (!ready && !segmentedUnsupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                     error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) &&
                 System.currentTimeMillis() - sessionStartMs < 1500
@@ -412,8 +415,6 @@ class VoiceBar(
             }
             if (lastPartial.isNotEmpty()) finalizedSeq = sessionSeq
             keepPartial()
-            if (inlinePro && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                return showUnavailable(error)
             if (finishing) return stop()
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
@@ -502,7 +503,7 @@ class VoiceBar(
      * 键盘语言（输入法）切换后，用新语言重新开始识别；已识别出的内容先上屏，避免切换后无法输出。
      */
     fun onLanguageChanged() {
-        if (!active) return
+        if (!active || mode == Mode.Pro) return
         val lang = languageProvider()
         if (lang == currentLang) return
         // 离线模型和豆包本身中英混合，中英之间切换不用重开
@@ -526,7 +527,7 @@ class VoiceBar(
     /** 点麦克风：开始听；已经在听就停下 */
     fun start(pro: Boolean = false) {
         if (!active) begin(hold = false, pro = pro)
-        else if (inlinePro) finish() else stop()
+        else if (mode == Mode.Pro) finish() else stop()
     }
 
     /** 按住空格开始说。本来就在听的话，当作要停下，返回 false */
@@ -562,8 +563,6 @@ class VoiceBar(
     }
 
     private fun begin(hold: Boolean, pro: Boolean) {
-        inlinePro = pro
-        preferOffline = false
         active = true
         held = hold
         settled.setLength(0)
@@ -582,10 +581,10 @@ class VoiceBar(
             .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
         say("请稍候…")
         onActiveChanged?.invoke(true)
-        mode = pickMode(languageProvider())
+        mode = if (pro) Mode.Pro else pickMode(languageProvider())
         systemServicePkg = null
         showScheme(false)
-        if (!inlinePro && mode == Mode.System) probeOfflineSupport()
+        if (mode == Mode.System) probeOfflineSupport()
         listen()
     }
 
@@ -657,7 +656,7 @@ class VoiceBar(
                         }
                         cleanupHandler.postDelayed({ runCatching { probe.destroy() } }, 3000)
                         // 首次会话已按在线方式开始：还没出字就立即换成离线识别
-                        if (!inlinePro && active && listening && !preferOffline && lastPartial.isEmpty() && isOfflineInstalled(currentLang)) {
+                        if (active && mode == Mode.System && listening && !preferOffline && lastPartial.isEmpty() && isOfflineInstalled(currentLang)) {
                             runCatching { recognizer?.cancel() }
                             listening = false
                             handler.postDelayed({ if (active && !listening) listen() }, 40)
@@ -692,6 +691,37 @@ class VoiceBar(
         else showUnavailable(error)
     }
 
+    private fun listenPro() {
+        listening = true
+        ready = false
+        lastPartial = ""
+        say("正在连接 ASR Pro…")
+        proSession = ProVoiceSession(service,
+            ready = { ready = true; showScheme(true); say("正在听取…") },
+            level = { pulseTo(it) },
+            partial = { text ->
+                lastPartial = text
+                showComposing(text)
+                say(text)
+            },
+            result = { text ->
+                lastPartial = ""
+                commitSentence(text)
+                stop()
+            },
+            failure = { reason ->
+                handler.removeCallbacks(giveUp)
+                listening = false
+                keepPartial()
+                holdOver()
+                notice(reason)
+                status.setOnClickListener { stop(); AppUtil.launchMainToVoice(ctx) }
+                handler.postDelayed(giveUp, 6500L)
+            }
+        )
+        proSession?.start()
+    }
+
     /** [heard] 见 [OfflineAsr.start] */
     private fun listen(heard: List<FloatArray> = emptyList()) {
         if (!granted()) {
@@ -702,6 +732,7 @@ class VoiceBar(
             handler.postDelayed({ stop() }, 1500)
             return
         }
+        if (mode == Mode.Pro) return listenPro()
         if (mode != Mode.System) {
             currentLang = languageProvider()
             if (!finishing) say("正在准备…")
@@ -712,32 +743,9 @@ class VoiceBar(
             if (mode == Mode.Doubao) DoubaoVoice.start(service, streamListener) else OfflineAsr.start(service, streamListener, heard, listen = !finishing)
             return
         }
-        if (services.isEmpty()) {
-            // Pin this session to Pro. Never retry a different provider on failure.
-            services = if (inlinePro) {
-                val component = ComponentName(VoiceRoute.PRO_PACKAGE, VoiceRoute.PRO_SERVICE)
-                val exported = service.packageManager.queryIntentServices(
-                    Intent(RecognitionService.SERVICE_INTERFACE).setPackage(component.packageName), 0
-                ).any { it.serviceInfo?.let { si -> si.exported && si.name == component.className } == true }
-                if (!exported || !isServiceEnabled(service.packageManager, component)) return showUnavailable(0)
-                listOf({ SpeechRecognizer.createSpeechRecognizer(service, component) })
-            } else recognizers(service)
-        }
+        if (services.isEmpty()) services = recognizers(service)
         while (recognizer == null && serviceIndex < services.size) {
-            recognizer = runCatching { services[serviceIndex]() }.getOrNull()?.also { engine ->
-                // Ignore callbacks from a cancelled session after switching editors.
-                engine.setRecognitionListener(object : RecognitionListener by listener {
-                    override fun onResults(results: Bundle?) {
-                        if (active && recognizer === engine) listener.onResults(results)
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        if (active && recognizer === engine) listener.onPartialResults(partialResults)
-                    }
-                    override fun onError(error: Int) {
-                        if (active && recognizer === engine) listener.onError(error)
-                    }
-                })
-            }
+            recognizer = runCatching { services[serviceIndex]() }.getOrNull()?.also { it.setRecognitionListener(listener) }
             if (recognizer == null) serviceIndex++
         }
         val r = recognizer ?: return showUnavailable(0)
@@ -752,7 +760,7 @@ class VoiceBar(
             putExtra("android.speech.extra.DICTATION_MODE", true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, service.packageName)
             // 本机已装离线模型时直接走离线识别：不经网络往返，实时文字明显更快（Gboard 默认也是离线优先）
-            preferOffline = !inlinePro && isOfflineInstalled(lang)
+            preferOffline = isOfflineInstalled(lang)
             if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             // 实测（Google 语音服务，中英文）：分段会话模式说话期间经常完全不推送实时文字，
             // 整句说完才一次性出字，体感很慢；逐句模式能边说边出字，所以默认使用逐句模式 + 快速续听
@@ -782,10 +790,7 @@ class VoiceBar(
         lastPartialMs = 0L
         speechBeginMs = 0L
         firstPartialLogged = false
-        try { r.startListening(intent) } catch (_: RuntimeException) {
-            listening = false
-            return nextService(SpeechRecognizer.ERROR_CLIENT)
-        }
+        r.startListening(intent)
         // a recognizer that cannot be reached (e.g. hidden or unconfigured by the ROM) never calls back
         handler.postDelayed({
             if (active && listening && !ready && sessionSeq == seq) {
@@ -798,18 +803,6 @@ class VoiceBar(
     /** 手机里的识别服务都不能用：告诉用户怎么办，点一下就去 */
     private fun showUnavailable(error: Int) {
         listening = false
-        if (inlinePro) {
-            val failed = recognizer
-            recognizer = null
-            runCatching { failed?.destroy() }
-            handler.removeCallbacks(giveUp)
-            holdOver()
-            notice(if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
-                "请允许 ASR Pro 使用麦克风" else "ASR Pro 识别失败，点此查看设置")
-            status.setOnClickListener { stop(); AppUtil.launchMainToVoice(ctx) }
-            handler.postDelayed(giveUp, 6000L)
-            return
-        }
         val offline = OfflineVoiceModel.installed(service)
         holdOver()
         val none = services.isEmpty() || resolveRecognitionService(service) == null
@@ -838,11 +831,16 @@ class VoiceBar(
         say(lastPartial.trim(' ', ',', '，').ifEmpty { if (settled.isEmpty()) "正在识别…" else "好了" })
         pulse.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
         when (mode) {
+            Mode.Pro -> {
+                handler.postDelayed(giveUp, 30000L)
+                proSession?.finish()
+                return
+            }
             Mode.Offline -> OfflineAsr.finish()
             Mode.Doubao -> DoubaoVoice.finish()
             Mode.System -> runCatching { recognizer?.stopListening() }
         }
-        handler.postDelayed(giveUp, if (mode == Mode.System && !inlinePro) SystemWaitMs else FinishTimeoutMs)
+        handler.postDelayed(giveUp, if (mode == Mode.System) SystemWaitMs else FinishTimeoutMs)
     }
 
     fun stop() {
@@ -854,7 +852,6 @@ class VoiceBar(
         status.isClickable = false
         stopEngine()
         mode = Mode.System
-        inlinePro = false
         runCatching { recognizer?.stopListening() }
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
