@@ -190,6 +190,19 @@ internal sealed class SecureClipStore(string directory)
         Changed?.Invoke();
     }
 
+    public string? LatestText()
+    {
+        lock (gate)
+        {
+            var rows = Read();
+            if (options!.Expire && Prune(rows, Now) > 0) Write(rows);
+            // Save appends duplicates after removing the old copy. Prefer the last
+            // insertion for equal timestamps, without applying the panel's pin order.
+            rows.Reverse();
+            return rows.MaxBy(r => r.Timestamp)?.Text;
+        }
+    }
+
     public List<PrivateClip> Snapshot()
     {
         lock (gate)

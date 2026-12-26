@@ -9,6 +9,8 @@ public sealed partial class ClipboardSyncService
     [DllImport("user32.dll")] private static extern bool CloseClipboard();
     [DllImport("user32.dll")] private static extern bool EmptyClipboard();
 
+    internal static bool SavingText => _monitorDebounce?.IsEnabled == true || pendingWrites > 0;
+    private static int pendingWrites;
     internal static bool Monitoring => _monitor != null;
     private static readonly SemaphoreSlim CaptureQueue = new(1, 1);
     private static void CaptureWarning(string detail) =>
@@ -22,6 +24,7 @@ public sealed partial class ClipboardSyncService
     {
         if (!policy.AutoCapture || sequence == 0) return;
         var vault = SecureClipStore.Local;
+        pendingWrites++;
         try
         {
             string? text = null;
@@ -70,5 +73,6 @@ public sealed partial class ClipboardSyncService
             finally { CaptureQueue.Release(); }
         }
         catch { CaptureWarning("未能完成转存，请检查安全历史和系统剪贴板。"); }
+        finally { pendingWrites--; }
     }
 }

@@ -51,6 +51,22 @@ public sealed class SecureClipTests : IDisposable
         Assert.Equal(new[] { "release", "restore" }, actions);
     }
 
+    [Fact]
+    public void LatestTextIgnoresPinOrderAndTracksRepeatedCopies()
+    {
+        Assert.Null(store.LatestText());
+        store.Save("first", selected: true);
+        store.Pin(Assert.Single(store.Snapshot()));
+        store.Save("second");
+        Assert.Equal("first", store.Snapshot()[0].Text);
+        Assert.Equal("second", store.LatestText());
+        store.Save("first");
+        Assert.Equal("first", store.LatestText());
+        Assert.Equal(2, store.Snapshot().Count);
+        store.Configure(null);
+        Assert.Throws<InvalidOperationException>(() => store.LatestText());
+    }
+
     public void Dispose() => Directory.Delete(dir, recursive: true);
 
     [Fact]

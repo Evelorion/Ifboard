@@ -188,6 +188,11 @@ public partial class App
             switch (action)
             {
                 case Hotkeys.Clip: ShowClipPanel(); break;
+                case Hotkeys.SecurePaste:
+                    if (!_hotkeysSuspended && _registeredHotkeys.ContainsKey(id) &&
+                        Hotkeys.Available(action, AppSettingsService.Load()))
+                        _ = SecureClipWindow.PasteLatestShortcutAsync(target);
+                    break;
                 case Hotkeys.SecureCapture:
                     if (!_hotkeysSuspended && _registeredHotkeys.ContainsKey(id) &&
                         Hotkeys.Available(action, AppSettingsService.Load()))

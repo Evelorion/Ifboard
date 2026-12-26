@@ -72,6 +72,9 @@ public partial class ClipPanelWindow
             return Matches() && SecureClipStore.Valid(text) ? text : null;
         }
 
+        public static bool PasteKeysReleased() =>
+            KeysReleased() && GetAsyncKeyState(0x11) >= 0 && GetAsyncKeyState('V') >= 0;
+
         public static bool KeysReleased() =>
             new[] { 0x43, 0x10, 0x12, 0x5B, 0x5C }.All(k => GetAsyncKeyState(k) >= 0);
 

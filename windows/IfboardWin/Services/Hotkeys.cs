@@ -114,6 +114,7 @@ public sealed record HotkeyAction(string Id, string Name, string Default, bool G
 /// <summary>全部可自定义的快捷键：有哪些、默认是什么、能不能用、和谁冲突</summary>
 public static class Hotkeys
 {
+    public const string SecurePaste = "securePaste";
     public const string SecureCapture = "secureCapture";
     public const string Clip = "clip", Transfer = "transfer", Plain = "plain", Pin1 = "pin1", Pin2 = "pin2", Pin3 = "pin3",
         Sync = "sync", ClipSync = "clipsync", Main = "main", Deploy = "deploy", Restart = "restart";
@@ -134,6 +135,7 @@ public static class Hotkeys
         new(Deploy, "重新部署", "", true),
         new(Restart, "重启输入法", "", true),
         new(SecureCapture, "安全摘录", "Ctrl+Alt+C", true),
+        new(SecurePaste, "粘贴最近的安全文字", "", true),
         new(Ascii, "切换中英文", "", false),
         new(Punct, "切换中英文标点", "Ctrl+.", false),
         new(Trad, "切换简体 / 繁体", "Ctrl+Shift+F", false),
@@ -198,7 +200,7 @@ public static class Hotkeys
     /// <summary>对应的功能开着、配好了才登记；关掉的功能不占着按键，设置里也不显示</summary>
     public static bool Available(string id, AppSettings s) => id switch
     {
-        SecureCapture => CaptureAvailable(s, SecureClipStore.Local.Options, SecureClipStore.Local.PolicyError),
+        SecureCapture or SecurePaste => CaptureAvailable(s, SecureClipStore.Local.Options, SecureClipStore.Local.PolicyError),
         Clip or Plain or Pin1 or Pin2 or Pin3 => Features.ClipboardEnabled(s),
         Transfer => Features.TransferAvailable(s),
         Sync => Features.DictSyncAvailable(s),
@@ -208,6 +210,9 @@ public static class Hotkeys
 
     internal static bool CaptureAvailable(AppSettings settings, ClipPrivacy? policy, bool error) =>
         Features.ClipboardEnabled(settings) && policy != null && !error;
+
+    internal static bool OverridesPaste(HotkeyAction action, Chord chord) =>
+        action.Id == SecurePaste && chord is { Ctrl: true, Alt: false, Shift: false, Vk: 'V' };
 
     internal static bool OverridesCopy(HotkeyAction action, Chord chord) =>
         action.Id == SecureCapture && chord is { Ctrl: true, Alt: false, Shift: false, Vk: 'C' };
@@ -239,7 +244,7 @@ public static class Hotkeys
             if (!chord.Ctrl && !chord.IsFunctionKey) return "请带上 Ctrl，或者用 F 键";
         }
         if (action.Id != Menu && rime.MenuKey == "F4" && chord is { Ctrl: true, Alt: false, Vk: 0xC0 }) return $"{chord} 已经用来「打开方案选单」，换一个吧";
-        if (!OverridesCopy(action, chord) && Taken.TryGetValue(chord.ToString(), out var use))
+        if (!OverridesCopy(action, chord) && !OverridesPaste(action, chord) && Taken.TryGetValue(chord.ToString(), out var use))
             return $"{chord} 已经用来「{use}」，换一个吧";
         foreach (var other in All)
         {

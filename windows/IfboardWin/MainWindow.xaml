@@ -441,6 +441,9 @@
                                     <theme:SettingRow Title="安全摘录" Hint="把选中文字直接加密保存，不经过系统剪贴板。可改为 Ctrl+C，但会影响普通复制。录制时按 Backspace 关闭。" Keywords="快捷键 安全摘录 加密 复制 Ctrl+C Ctrl+Alt+C">
                                         <theme:HotkeyBox ActionId="secureCapture" />
                                     </theme:SettingRow>
+                                    <theme:SettingRow Title="粘贴最近的安全文字" Hint="直接输入最近保存的安全文字，忽略置顶顺序。设为 Ctrl+V 会替代系统粘贴，录制时按 Backspace 解除。" Keywords="快捷键 加密 私密 安全 粘贴 Ctrl+V">
+                                        <theme:HotkeyBox ActionId="securePaste" />
+                                    </theme:SettingRow>
                                     <theme:SettingRow Title="打开传输文件窗口" Hint="在资源管理器或桌面上选中文件再按，会直接放进待发送。" Keywords="快捷键 传输 文件 发送 手机">
                                         <theme:HotkeyBox ActionId="transfer" />
                                     </theme:SettingRow>

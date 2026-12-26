@@ -39,7 +39,56 @@ internal partial class SecureClipWindow : Window
         active?.Activate();
     }
 
-    private static bool capturing;
+    private static bool capturing, pasting;
+
+    internal static async Task PasteLatestShortcutAsync(IntPtr hwnd)
+    {
+        if (pasting || active != null || Vault.PolicyError || Vault.Options is not { } options) return;
+        try
+        {
+            var source = ClipPanelWindow.PrivateTarget.From(hwnd);
+            if (!source.Matches() || Elevation.BlocksInput(source.Pid))
+            {
+                Warn("当前窗口无法接收私密粘贴。");
+                return;
+            }
+            if (options.Hello)
+            {
+                active = new(source, options, null, pasteOnly: true);
+                active.Show();
+                active?.Activate();
+                return;
+            }
+            await PasteLatestAsync(source, options);
+        }
+        catch { Warn("无法开始私密粘贴。"); }
+    }
+
+    private static async Task PasteLatestAsync(ClipPanelWindow.PrivateTarget source, ClipPrivacy options)
+    {
+        if (pasting) return;
+        pasting = true;
+        try
+        {
+            bool Current() => source.Matches() && ReferenceEquals(options, Vault.Options) && !Vault.PolicyError;
+            bool Busy() => capturing || ClipboardSyncService.SavingText ||
+                !ClipPanelWindow.PrivateTarget.PasteKeysReleased();
+            // Wait for a preceding Ctrl+C and for physical key-up. Never synthesize
+            // key releases, restore another window or read the public clipboard.
+            await Task.Delay(35);
+            for (int i = 0; i < 200 && Current() && Busy(); i++) await Task.Delay(10);
+            if (!Current() || Busy() || !Features.ClipboardEnabled())
+            {
+                Warn("按键未松开、复制尚未完成或窗口已变化，未粘贴。");
+                return;
+            }
+            var text = Vault.LatestText();
+            if (text == null) { Warn("安全剪贴板暂无文字。"); return; }
+            if (!Current() || Busy() || !source.Type(text)) Warn("输入框已变化或输入未完成。");
+        }
+        catch { Warn("读取安全文字失败，未使用系统剪贴板。"); }
+        finally { pasting = false; }
+    }
 
     internal static async Task CaptureShortcutAsync(IntPtr hwnd)
     {
@@ -66,14 +115,14 @@ internal partial class SecureClipWindow : Window
     }
 
     internal SecureClipWindow(ClipPanelWindow.PrivateTarget original, ClipPrivacy options, int? pin,
-        bool captureOnly = false)
+        bool captureOnly = false, bool pasteOnly = false)
     {
         target = original;
         policy = options;
         InitializeComponent();
-        if (captureOnly)
+        if (captureOnly || pasteOnly)
         {
-            Title = "Ifboard · 安全摘录";
+            Title = pasteOnly ? "Ifboard · 私密粘贴" : "Ifboard · 安全摘录";
             Body.Visibility = Visibility.Hidden;
             MinWidth = Width = 360;
             MinHeight = Height = 100;
@@ -90,6 +139,13 @@ internal partial class SecureClipWindow : Window
             }
             if (closed) return;
             if (!ReferenceEquals(Vault.Options, policy)) { Close(); return; }
+            if (pasteOnly)
+            {
+                Close();
+                for (int i = 0; i < 30 && !target.Matches(); i++) await Task.Delay(10);
+                await PasteLatestAsync(target, policy);
+                return;
+            }
             if (captureOnly)
             {
                 Close();

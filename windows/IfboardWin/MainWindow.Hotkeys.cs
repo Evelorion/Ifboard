@@ -107,6 +107,10 @@ public partial class MainWindow
             }
             if (Hotkeys.Reject(action, c, s, _rimePrefs) is { } reason) return reason;
             if (action.Global && Host?.CanRegisterHotkey(c) == false) return $"{c} 已经被另一个程序占用，换一个吧";
+            if (Hotkeys.OverridesPaste(action, c) && MessageBox.Show(this,
+                "Ctrl+V 将直接输入最近保存的安全文字。即使刚复制文件、图片或复制失败，也可能输入之前的文字。确认接管吗？",
+                "确认接管 Ctrl+V", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return "未接管 Ctrl+V";
             if (Hotkeys.OverridesCopy(action, c) && MessageBox.Show(this,
                 "安全剪贴板开启且控制中心运行时，Ctrl+C 将在所有应用中用于安全摘录。\n\n" +
                 "普通复制、复制文件和图片、终端中断都可能失效。兼容模式开启时可能使用系统复制，其他应用和 Win+V 可能读取。\n\n" +

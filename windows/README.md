@@ -1,12 +1,12 @@
 # Ifboard 电脑版（Windows）
 
-本分支的 [Windows 完整安装包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.6-win) 包含输入引擎、部署工具、雾凇拼音和安全剪贴板控制中心。使用前请看 [功能与限制](SECURE-CLIPBOARD.md)。
+本分支的 [Windows 完整安装包](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.7-win) 包含输入引擎、部署工具、雾凇拼音和安全剪贴板控制中心。使用前请看 [功能与限制](SECURE-CLIPBOARD.md)。
 
 一个安装包装好输入法和控制中心，和手机上的 Ifboard 互通剪贴板、词库、设置和文件。输入引擎由 [小狼毫](https://github.com/rime/weasel) 修改而来（Rime），源码在 [`windows-engine` 分支](https://github.com/Wlaina/Ifboard/tree/windows-engine)。
 
 ## 安装
 
-1. 到 [Releases](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.6-win) 下载 `Ifboard-Windows-Setup-<版本>.exe`。
+1. 到 [Releases](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.7-win) 下载 `Ifboard-Windows-Setup-<版本>.exe`。
 2. 双击安装。只装这一个就够了，输入引擎已经在里面，也只有它一个要更新和卸载。
 3. 装好后按 `Win+Space` 切换输入法就能用。控制中心：右键任务栏的「中 / 英」选「打开 Ifboard」，或者从开始菜单打开。
 

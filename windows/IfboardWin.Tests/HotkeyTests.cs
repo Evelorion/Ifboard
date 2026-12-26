@@ -28,6 +28,22 @@ public class HotkeyTests
     }
 
     [Fact]
+    public void PasteOverrideIsOptInAndExclusive()
+    {
+        var s = new AppSettings();
+        var action = A(Hotkeys.SecurePaste);
+        var paste = C("Ctrl+V");
+        Assert.Null(Hotkeys.Get(action, s));
+        Assert.Null(Hotkeys.Reject(action, paste, s, new()));
+        foreach (var other in Hotkeys.All.Where(x => x.Id != action.Id))
+            Assert.NotNull(Hotkeys.Reject(other, paste, s, new()));
+        Hotkeys.SetGlobal(s, action, paste);
+        Assert.Equal(paste, Hotkeys.Get(action, s));
+        Hotkeys.SetGlobal(s, action, null);
+        Assert.Null(Hotkeys.Get(action, s));
+    }
+
+    [Fact]
     public void CopyOverrideIsExclusiveAndCanBeCleared()
     {
         var s = new AppSettings();
