@@ -38,15 +38,56 @@ public partial class ClipPanelWindow
             return Matches();
         }
 
-        public string? Selection()
+        // A native copy is allowed only for an explicitly non-password control.
+        // Preserve the UIA identity as multiple editors can share one HWND.
+        public AutomationElement? CopySource()
         {
             if (!Matches()) return null;
             var element = AutomationElement.FocusedElement;
-            if (element == null || element.Current.ProcessId != Pid || element.Current.IsPassword ||
-                !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
-            var ranges = ((TextPattern)pattern).GetSelection();
-            var text = ranges.Length == 1 ? ranges[0].GetText(100001) : null;
+            if (element == null || element.Current.ProcessId != Pid || element.Current.IsPassword) return null;
+            // Some non-editable controls omit the property instead of reporting false.
+            var type = element.Current.ControlType;
+            if (element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false &&
+                type != ControlType.ListItem && type != ControlType.TreeItem && type != ControlType.List &&
+                type != ControlType.Image && type != ControlType.Document && type != ControlType.Text) return null;
+            return Matches() ? element : null;
+        }
+
+        public bool SameSource(AutomationElement original) =>
+            CopySource() is { } current && Automation.Compare(original, current);
+
+        public string? Selection(Action<AutomationElement> unavailable)
+        {
+            if (!Matches()) return null;
+            var element = AutomationElement.FocusedElement;
+            if (element == null || element.Current.ProcessId != Pid || element.Current.IsPassword) return null;
+            string? text = null;
+            if (element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
+            {
+                var ranges = ((TextPattern)pattern).GetSelection();
+                if (ranges.Length > 1) return null;
+                if (ranges.Length == 1) text = ranges[0].GetText(100001);
+            }
+            if (string.IsNullOrEmpty(text)) unavailable(element);
             return Matches() && SecureClipStore.Valid(text) ? text : null;
+        }
+
+        public static bool KeysReleased() =>
+            new[] { 0x43, 0x10, 0x12, 0x5B, 0x5C }.All(k => GetAsyncKeyState(k) >= 0);
+
+        public bool ReplayCopy()
+        {
+            if (!KeysReleased() || !Matches()) return false;
+            bool held = GetAsyncKeyState(0x11) < 0;
+            INPUT[] keys = held ? [Key('C', false), Key('C', true)] :
+                [Key(0x11, false), Key('C', false), Key('C', true), Key(0x11, true)];
+            var sent = SendInput((uint)keys.Length, keys, Marshal.SizeOf<INPUT>());
+            if (sent > 0 && sent < keys.Length)
+            {
+                Send(Key('C', true));
+                if (!held) Send(Key(0x11, true));
+            }
+            return sent == keys.Length;
         }
 
         public bool Type(string text)

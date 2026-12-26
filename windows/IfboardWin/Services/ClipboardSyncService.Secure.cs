@@ -9,6 +9,7 @@ public sealed partial class ClipboardSyncService
     [DllImport("user32.dll")] private static extern bool CloseClipboard();
     [DllImport("user32.dll")] private static extern bool EmptyClipboard();
 
+    internal static bool Monitoring => _monitor != null;
     private static readonly SemaphoreSlim CaptureQueue = new(1, 1);
     private static void CaptureWarning(string detail) =>
         (System.Windows.Application.Current as App)?.ShowTrayNotification("安全剪贴板", detail, true);

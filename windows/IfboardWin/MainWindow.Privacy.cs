@@ -49,11 +49,15 @@ public partial class MainWindow
         var old = store.Options;
         ClipPrivacy? next = PrivateEnabled.IsChecked == true ? new(
             PrivateClear.IsChecked == true, PrivateMask.IsChecked == true, PrivateHello.IsChecked == true,
-            PrivateCapture.IsChecked == true, PrivateExpire.IsChecked == true) : null;
+            PrivateCapture.IsChecked == true, PrivateExpire.IsChecked == true,
+            PrivateFallback.IsChecked == true && PrivateClear.IsChecked == true && PrivateCapture.IsChecked == true) : null;
         changingPrivacy = true;
         RefreshPrivacy();
         try
         {
+            if (next?.CanFallback == true && old?.CanFallback != true && MessageBox.Show(this,
+                "摘录失败时将尝试系统复制，其他应用、Win+V 和云同步可能保留内容。转存失败或内容不受支持时不会清空。确定开启？",
+                "Ctrl+C 兼容模式", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (old == null && MessageBox.Show(this,
                 "开启后仅自动转存文字。加密成功后默认清空系统剪贴板，改用 Alt+V 私密粘贴。\n\n" +
                 "Windows 自带的历史和云同步不受 Ifboard 控制。敏感内容建议选中文字后按 Alt+V，使用安全摘录。",

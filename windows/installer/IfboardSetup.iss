@@ -1,5 +1,5 @@
 #define MyAppName "Ifboard"
-#define MyAppVersion "1.7.5"
+#define MyAppVersion "1.7.6"
 #define MyRelease MyAppVersion
 #define MyAppPublisher "Ifboard"
 #define MyAppURL "https://github.com/Evelorion/Ifboard"
@@ -19,7 +19,7 @@
 #endif
 
 [Setup]
-VersionInfoVersion=1.7.5.0
+VersionInfoVersion=1.7.6.0
 AppId={{8F64B3A2-6D14-4C93-B94D-7F35D77A120E}
 AppName={#MyAppName}
 AppVersion={#MyRelease}

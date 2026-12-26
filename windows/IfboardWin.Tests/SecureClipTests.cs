@@ -15,6 +15,42 @@ public sealed class SecureClipTests : IDisposable
         store = new(dir);
         store.Configure(new());
     }
+    [Fact]
+    public void CompatibilityRequiresOptInAndActiveProtection()
+    {
+        var policy = new ClipPrivacy(NativeFallback: true);
+        var copy = Chord.Parse("Ctrl+C");
+        bool Allowed(ClipPrivacy p) => App.CanForwardCopy(p, p, true, true, copy);
+        Assert.True(Allowed(policy));
+        Assert.False(Allowed(new()));
+        Assert.False(Allowed(policy with { AutoCapture = false }));
+        Assert.False(Allowed(policy with { Clear = false }));
+        Assert.False(App.CanForwardCopy(policy, policy with { }, true, true, copy));
+        Assert.False(App.CanForwardCopy(policy, policy, false, true, copy));
+        Assert.False(App.CanForwardCopy(policy, policy, true, false, copy));
+        Assert.False(App.CanForwardCopy(policy, policy, true, true, Chord.Parse("Ctrl+Alt+C")));
+        store.Configure(policy);
+        store.Initialize();
+        Assert.True(store.Options!.CanFallback);
+    }
+
+    [Fact]
+    public async Task ForwardOnlyOnceAndRestoreOnFailure()
+    {
+        var actions = new List<string>();
+        bool Release() { actions.Add("release"); return true; }
+        bool Copy() { actions.Add("copy"); return true; }
+        void Restore() => actions.Add("restore");
+        Assert.False(await App.ForwardOnceAsync(() => false, Copy, Restore));
+        Assert.Empty(actions);
+        Assert.True(await App.ForwardOnceAsync(Release, Copy, Restore));
+        Assert.Equal(new[] { "release", "copy", "restore" }, actions);
+        actions.Clear();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            App.ForwardOnceAsync(Release, () => throw new InvalidOperationException(), Restore));
+        Assert.Equal(new[] { "release", "restore" }, actions);
+    }
+
     public void Dispose() => Directory.Delete(dir, recursive: true);
 
     [Fact]

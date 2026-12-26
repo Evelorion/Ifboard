@@ -5,7 +5,10 @@ using System.Text.Json;
 namespace IfboardWin.Services;
 
 internal sealed record ClipPrivacy(bool Clear = true, bool Mask = true, bool Hello = false,
-    bool AutoCapture = true, bool Expire = false);
+    bool AutoCapture = true, bool Expire = false, bool NativeFallback = false)
+{
+    public bool CanFallback => NativeFallback && AutoCapture && Clear;
+}
 
 internal sealed record PrivateClip(string Text, string Source, long Timestamp, bool Pinned)
 {

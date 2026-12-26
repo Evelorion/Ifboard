@@ -63,10 +63,16 @@ public partial class MainWindow
         var available = Hotkeys.Available(action.Id, s);
         var configured = chord is { } c && Hotkeys.OverridesCopy(action, c);
         var active = configured && Host?.HasRegisteredShortcut(action.Id, chord!.Value) == true;
+        var policy = SecureClipStore.Local.Options;
+        PrivateFallback.IsChecked = policy?.CanFallback == true;
+        PrivateFallback.IsEnabled = !changingPrivacy && (PrivateFallback.IsChecked == true ||
+            (active && policy is { Clear: true, AutoCapture: true }));
         PrivateCopy.IsChecked = configured;
         PrivateCopy.IsEnabled = !changingPrivacy && (available || configured);
         PrivateCopyRow.Hint = active
-            ? "已接管 Ctrl+C。仅摘录可读取的选中文字，文件复制和终端中断可能失效。关闭可恢复普通复制。"
+            ? policy?.CanFallback == true
+                ? "已接管 Ctrl+C。优先安全摘录，兼容复制可能被 Win+V 记录。"
+                : "已接管 Ctrl+C。只摘录可读取的选中文字，文件复制和终端中断可能失效。"
             : !available ? "未接管。需要开启剪贴板和安全剪贴板。"
             : configured ? "未接管，Ctrl+C 注册失败。请关闭占用程序后重新打开此开关。"
             : "未接管。开启后替换当前摘录快捷键。关闭后可在「快捷键」页重新指定。";
@@ -103,7 +109,7 @@ public partial class MainWindow
             if (action.Global && Host?.CanRegisterHotkey(c) == false) return $"{c} 已经被另一个程序占用，换一个吧";
             if (Hotkeys.OverridesCopy(action, c) && MessageBox.Show(this,
                 "安全剪贴板开启且控制中心运行时，Ctrl+C 将在所有应用中用于安全摘录。\n\n" +
-                "普通复制、复制文件和图片、终端中断都可能失效。不支持的选区不会回退到普通复制。\n\n" +
+                "普通复制、复制文件和图片、终端中断都可能失效。兼容模式开启时可能使用系统复制，其他应用和 Win+V 可能读取。\n\n" +
                 "私密粘贴请用剪贴板面板。关闭此快捷键、退出控制中心或关闭安全剪贴板后，Ctrl+C 恢复原有用途。仍要接管吗？",
                 "确认接管 Ctrl+C", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return "已取消，原快捷键不变";

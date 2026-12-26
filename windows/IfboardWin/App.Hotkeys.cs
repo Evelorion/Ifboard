@@ -128,6 +128,54 @@ public partial class App
     private static string HotkeySuffix(string id, AppSettings settings) =>
         Hotkeys.Find(id) is { } action && Hotkeys.Get(action, settings) is { } chord ? $"（{chord}）" : "";
 
+    internal static bool CanForwardCopy(ClipPrivacy policy, ClipPrivacy? current, bool monitoring,
+        bool matches, Chord? chord) =>
+        policy.CanFallback && ReferenceEquals(policy, current) && monitoring && matches &&
+        chord is { Ctrl: true, Alt: false, Shift: false, Vk: 'C' };
+
+    internal async Task<bool> TryNativeCopyAsync(ClipPanelWindow.PrivateTarget target,
+        System.Windows.Automation.AutomationElement original, ClipPrivacy policy)
+    {
+        // Wait for physical key-up without forcing releases or sending to a new window.
+        for (int i = 0; i < 150 && !ClipPanelWindow.PrivateTarget.KeysReleased(); ++i)
+        {
+            if (!target.Matches()) return false;
+            await Task.Delay(10);
+        }
+        if (!ClipPanelWindow.PrivateTarget.KeysReleased() ||
+            !await Task.Run(() => target.SameSource(original)).WaitAsync(TimeSpan.FromSeconds(1))) return false;
+        var id = _registeredHotkeys.Keys.FirstOrDefault(k => Hotkeys.All[k - 1].Id == Hotkeys.SecureCapture);
+        if (_isExplicitExit || _hotkeysSuspended || _hotkeyHost == null || SecureClipStore.Local.PolicyError ||
+            !_registeredHotkeys.TryGetValue(id, out var chord) ||
+            !CanForwardCopy(policy, SecureClipStore.Local.Options, ClipboardSyncService.Monitoring, target.Matches(), chord))
+            return false;
+
+        // Release only this chord while Windows routes the replay. The existing secure
+        // monitor owns conversion, format filtering, and sequence-checked clearing.
+        return await ForwardOnceAsync(() => UnregisterHotKey(_hotkeyHost.Handle, id), () =>
+        {
+            _registeredHotkeys.Remove(id);
+            return target.ReplayCopy();
+        }, () =>
+        {
+            ApplyHotkeys(AppSettingsService.Load());
+            if (!_isExplicitExit && !_hotkeysSuspended && !_registeredHotkeys.ContainsKey(id))
+                ShowTrayNotification("安全剪贴板", "Ctrl+C 接管已停止，请检查快捷键设置。", isError: true);
+        });
+    }
+
+    internal static async Task<bool> ForwardOnceAsync(Func<bool> release, Func<bool> replay, Action restore)
+    {
+        if (!release()) return false;
+        try
+        {
+            if (!replay()) return false;
+            await Task.Delay(40);
+            return true;
+        }
+        finally { restore(); }
+    }
+
     private void OnHotkey(int id)
     {
         if (id < 1 || id > Hotkeys.All.Count || _isExplicitExit) return;

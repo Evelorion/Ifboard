@@ -260,8 +260,11 @@ internal partial class SecureClipWindow : Window
         {
             if (restore ? await target.Restore() : target.Matches())
             {
-                var text = await ReadSelectionAsync(target.Selection,
+                System.Windows.Automation.AutomationElement? source = null;
+                var text = await ReadSelectionAsync(() => target.Selection(e => source = e),
                     () => target.Matches() && ReferenceEquals(policy, Vault.Options));
+                if (text == null && source != null && !confirm && policy.CanFallback &&
+                    Application.Current is App app && await app.TryNativeCopyAsync(target, source, policy)) return;
                 if (text != null)
                 {
                     if (confirm && MessageBox.Show($"将选中的 {text.Length} 个字符加密保存到本机？", "安全摘录",
