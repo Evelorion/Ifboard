@@ -50,6 +50,10 @@ public partial class App
     /// <summary>别的程序占着这项的快捷键</summary>
     public bool IsHotkeyBlocked(string id) => _blockedHotkeys.ContainsKey(id);
 
+    public bool HasRegisteredShortcut(string id, Chord chord) =>
+        !_hotkeysSuspended && _registeredHotkeys.Any(pair =>
+            Hotkeys.All[pair.Key - 1].Id == id && pair.Value == chord);
+
     /// <summary>按设置重新登记，只动有变化的；在界面线程调用</summary>
     public void ApplyHotkeys(AppSettings settings, bool notify = true)
     {

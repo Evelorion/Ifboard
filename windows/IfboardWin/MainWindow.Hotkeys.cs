@@ -34,6 +34,7 @@ public partial class MainWindow
     internal void RefreshHotkeyUi()
     {
         var s = AppSettingsService.Load();
+        RefreshPrivateCopy(s);
         foreach (var (row, box) in HotkeyRows)
         {
             SetRowAvailable(row, Hotkeys.Available(box.ActionId, s));
@@ -53,6 +54,34 @@ public partial class MainWindow
         KeepBothSchemasRow.Hint = (menu.Length > 0 ? $"打开后，按 {menu} 可以临时切换" : "打开后，可以在方案选单里临时切换（要先在「快捷键」里给方案选单设一个键）")
                                   + "：默认是全拼就留小鹤双拼，默认是其他方案就留全拼。";
         UpdateRowSeparators();
+    }
+
+    private void RefreshPrivateCopy(AppSettings s)
+    {
+        var action = Hotkeys.Find(Hotkeys.SecureCapture)!;
+        var chord = Hotkeys.Get(action, s);
+        var available = Hotkeys.Available(action.Id, s);
+        var configured = chord is { } c && Hotkeys.OverridesCopy(action, c);
+        var active = configured && Host?.HasRegisteredShortcut(action.Id, chord!.Value) == true;
+        PrivateCopy.IsChecked = configured;
+        PrivateCopy.IsEnabled = !changingPrivacy && (available || configured);
+        PrivateCopyRow.Hint = active
+            ? "已接管 Ctrl+C。仅摘录可读取的选中文字，文件复制和终端中断可能失效。关闭可恢复普通复制。"
+            : !available ? "未接管。需要开启剪贴板和安全剪贴板。"
+            : configured ? "未接管，Ctrl+C 注册失败。请关闭占用程序后重新打开此开关。"
+            : "未接管。开启后替换当前摘录快捷键。关闭后可在「快捷键」页重新指定。";
+    }
+
+    private void PrivateCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBindingUi || changingPrivacy) return;
+        try
+        {
+            var box = HotkeyRows.Single(pair => pair.Box.ActionId == Hotkeys.SecureCapture).Box;
+            var next = PrivateCopy.IsChecked == true ? Chord.Parse("Ctrl+C") : null;
+            if (SaveHotkey(box, next) is { } problem) ShowToast(problem);
+        }
+        finally { RefreshPrivateCopy(AppSettingsService.Load()); }
     }
 
     private string? SaveHotkey(HotkeyBox box, Chord? chord)

@@ -39,6 +39,7 @@ public partial class MainWindow
             PrivateCapture.IsEnabled = store.Enabled && !changingPrivacy;
         PrivateClear.IsEnabled = PrivateCapture.IsEnabled && policy.AutoCapture;
         PrivateEnabled.IsEnabled = !changingPrivacy;
+        RefreshPrivateCopy(AppSettingsService.Load());
     }
 
     private async void Privacy_Click(object sender, RoutedEventArgs args)

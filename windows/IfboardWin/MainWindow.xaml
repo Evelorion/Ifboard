@@ -651,6 +651,9 @@
                                     <theme:SettingRow Title="安全剪贴板" Hint="Alt+V 打开独立的本机加密历史，暂停剪贴板同步。普通历史与固定项保留在原处。" Keywords="安全 剪贴板 加密 隐私">
                                         <CheckBox x:Name="PrivateEnabled" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
                                     </theme:SettingRow>
+                                    <theme:SettingRow x:Name="PrivateCopyRow" Title="用 Ctrl+C 安全摘录" Hint="开启后直接加密选中的文字，使用私密面板粘贴。" Keywords="安全摘录 Ctrl+C 全局 复制 接管">
+                                        <CheckBox x:Name="PrivateCopy" Style="{StaticResource PillSwitchStyle}" Click="PrivateCopy_Click" />
+                                    </theme:SettingRow>
                                     <theme:SettingRow Title="自动转存文字" Hint="仅处理普通文字，跳过图片、文件和标记为敏感的内容。关闭后仍可安全摘录，按键可在「快捷键」页设置。" Keywords="安全 剪贴板 加密 隐私">
                                         <CheckBox x:Name="PrivateCapture" Style="{StaticResource PillSwitchStyle}" Click="Privacy_Click" />
                                     </theme:SettingRow>
