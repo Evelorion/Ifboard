@@ -181,7 +181,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         )
     }
 
+    private var monicaKeyboardId: String? = null
+
     private fun openMonica(): Boolean {
+        if (!pinMonica) return false
+        monicaKeyboardId?.let { id ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (runCatching { service.switchInputMethod(id) }.isSuccess) return true
+            }
+            InputMethodUtil.showPicker()
+            return true
+        }
         if (!monicaPinned) return false
         val opened = runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage(AutofillApp.MONICA)
@@ -197,8 +207,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         appLookup?.cancel()
         appLookup = service.lifecycleScope.launch(Dispatchers.Default) {
             val app = AutofillApp.load(context)
-            if (app === shownAutofillApp) return@launch
+            val keyboard = if (pinMonica) AutofillApp.enabledKeyboard(context) else null
+            val separate = AutofillKeyPolicy.separateKeyboardKey(pinMonica, app.isMonica, keyboard != null)
+            val icon = if (separate) runCatching { keyboard?.loadIcon(context.packageManager) }.getOrNull() else null
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                monicaKeyboardId = keyboard?.id
+                idleUi.showMonicaKeyboard(separate, icon)
+                if (app === shownAutofillApp) return@withContext
                 shownAutofillApp = app
                 idleUi.setAutofillApp(app)
                 updateAutofillKey()
@@ -614,9 +629,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     ?.let { quickActions.perform(it, v) }
                 true
             }
-            autofillNumberKey.setOnLongClickListener { openMonica() }
+            monicaKeyboardKey.setOnClickListener { openMonica() }
+            autofillNumberKey.setOnLongClickListener { monicaPinned && openMonica() }
             autofillKey.setOnLongClickListener {
-                if (openMonica()) return@setOnLongClickListener true
+                if (monicaPinned && openMonica()) return@setOnLongClickListener true
                 if (hideKeyboardButton.visibility != View.VISIBLE) hideKeyboardButton.performClick()
                 true
             }
@@ -931,7 +947,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         val field = "${info.packageName}/${info.fieldId}/${info.inputType}"
         if (field != inlineField) inlineChoice = null
         inlineField = field
-        if (pinMonica) loadAutofillApp()
+        if (pinMonica) loadAutofillApp() else {
+            appLookup?.cancel()
+            monicaKeyboardId = null
+            idleUi.showMonicaKeyboard(false, null)
+        }
         numberRowState = NumberRowState.Auto
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             idleUi.inlineSuggestionsBar.clear()

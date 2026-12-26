@@ -195,11 +195,31 @@ class IdleUi(
         })
     }
 
-    override val root = frameLayout {
+    val monicaKeyboardKey = ToolButton(ctx, R.drawable.ic_gb_key, theme).apply {
+        visibility = View.GONE
+        contentDescription = "Monica Secure Keyboard"
+    }
+
+    private val row = frameLayout {
         add(idleBody, lParams(matchParent, matchParent))
         add(numberRow, lParams(matchParent, matchParent))
         val size = dp(KawaiiBarComponent.HEIGHT)
         add(autofillNumberKey, lParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
+    override val root = frameLayout {
+        add(row, lParams(matchParent, matchParent))
+        val size = dp(KawaiiBarComponent.HEIGHT)
+        add(monicaKeyboardKey, lParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
+    fun showMonicaKeyboard(show: Boolean, icon: android.graphics.drawable.Drawable?) {
+        if (show) monicaKeyboardKey.setAppIcon(icon, R.drawable.ic_gb_key, theme)
+        if (show == (monicaKeyboardKey.visibility == View.VISIBLE)) return
+        monicaKeyboardKey.visibility = if (show) View.VISIBLE else View.GONE
+        row.layoutParams = (row.layoutParams as FrameLayout.LayoutParams).apply {
+            marginEnd = if (show) ctx.dp(KawaiiBarComponent.HEIGHT) else 0
+        }
     }
 
     fun privateMode(activate: Boolean = true) {

@@ -17,6 +17,13 @@ class AutofillApp(val label: String?, private val icon: Drawable?, val isMonica:
 
     companion object {
         const val MONICA = "takagi.ru.monica"
+        fun enabledKeyboard(ctx: Context) = runCatching {
+            ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.enabledInputMethodList?.firstOrNull {
+                    it.packageName == MONICA && it.serviceName == "$MONICA.ime.MonicaInputMethodService"
+                }
+        }.getOrNull()
+
         @Volatile private var cachedFor: String? = null
         @Volatile private var cached = AutofillApp(null, null)
 

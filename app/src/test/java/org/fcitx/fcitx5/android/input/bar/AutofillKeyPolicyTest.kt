@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutofillKeyPolicyTest {
+    @Test fun keyboardOnlyModeKeepsOtherProviderAndAvoidsDuplicateKeys() {
+        assertTrue(AutofillKeyPolicy.separateKeyboardKey(true, false, true))
+        assertFalse(AutofillKeyPolicy.separateKeyboardKey(true, true, true))
+        assertFalse(AutofillKeyPolicy.separateKeyboardKey(false, false, true))
+        assertFalse(AutofillKeyPolicy.separateKeyboardKey(true, false, false))
+    }
+
     @Test fun passwordRowStillOffersFillAfterEmptyResponse() {
         assertTrue(AutofillKeyPolicy.visible(true, false, false))
         assertTrue(AutofillKeyPolicy.requestFill(true, false))
