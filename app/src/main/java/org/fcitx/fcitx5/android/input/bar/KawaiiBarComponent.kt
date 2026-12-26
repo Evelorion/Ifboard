@@ -62,7 +62,7 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.
 import android.content.Intent
 import android.net.Uri
 import org.fcitx.fcitx5.android.input.picker.PickerWindow
-import org.fcitx.fcitx5.android.input.voice.VoiceInputWindow
+import org.fcitx.fcitx5.android.input.inline.VoiceBar
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
@@ -133,7 +133,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private val expandedCandidateStyle by prefs.keyboard.expandedCandidateStyle
     private val expandToolbarByDefault by prefs.keyboard.expandToolbarByDefault
     private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
-    private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
+    private val toolbarEndButton by prefs.keyboard.toolbarEndButton
     private val preferredVoiceInput by prefs.keyboard.preferredVoiceInput
 
     private val selectedTextCaptureController by lazy {
@@ -506,6 +506,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         idleUi.buttonsUi.setEntries(layout.toolbar.mapNotNull { all[it] }) { btn, entry ->
             if (entry is StatusAreaEntry.Android && entry.type == StatusAreaEntry.Android.Type.Undo) {
                 bindUndoButton(btn)
+            } else if (entry is StatusAreaEntry.Android && entry.type == StatusAreaEntry.Android.Type.Voice) {
+                btn.setOnClickListener { v -> quickActions.perform(entry, v) }
+                bindHoldToTalk(btn)
             } else {
                 btn.setOnClickListener { v ->
                     // 按当前条目执行（开关类条目的状态可能已经变了）
@@ -529,6 +532,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     override fun onStatusAreaUpdate(actions: Array<org.fcitx.fcitx5.android.core.Action>) {
         lastStatusActions = actions
         refreshToolbar()
+    }
+
+    /** 麦克风：点一下开始听、说完自己停；按住说话，松手就停并上屏，往上滑再松手是取消 */
+    private fun bindHoldToTalk(btn: ToolButton) {
+        var talking = false
+        fun end() {
+            if (!talking) return
+            talking = false
+            inputView.holdVoice.end()
+            // 控件还要用这个标记收尾，等这次触摸处理完再关
+            btn.post { btn.dragAfterLongPress = false }
+        }
+        val usual = btn.onGestureListener
+        btn.setOnLongClickListener {
+            talking = inputView.holdVoice.start(fromBar = true)
+            btn.dragAfterLongPress = talking
+            true
+        }
+        btn.onGestureListener = CustomGestureView.OnGestureListener { v, e ->
+            when {
+                !talking -> usual?.onGesture(v, e) ?: false
+                e.type == CustomGestureView.GestureType.Move -> {
+                    inputView.holdVoice.move(-e.y)
+                    true
+                }
+                e.type == CustomGestureView.GestureType.Up -> {
+                    end()
+                    true
+                }
+                else -> false
+            }
+        }
+        // 说着话键盘换了一套，不会再收到松手
+        btn.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) = end()
+        })
     }
 
     /** 撤销键：点按撤销，长按弹出「回退 / 前进」菜单并可滑动选择 */
@@ -608,6 +648,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 swipeThresholdY = dp(HEIGHT.toFloat())
                 swipeThresholdX = swipeThresholdY
                 onGestureListener = swipeHideKeyboardCallback
+                bindHoldToTalk(this)
             }
             inlineSuggestionsBar.onSwipedAway = { setInlineShown(false) }
             for (b in listOf(autofillKey, autofillSlot, autofillNumberKey)) b.setOnClickListener {
@@ -637,6 +678,16 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 true
             }
             // 中间的功能按钮按用户编辑的布局生成，见 refreshToolbar()
+            clipboardUi.onDismiss = {
+                quickPasteOtp?.let { org.fcitx.fcitx5.android.ifboard.SmsCodeHelper.markConsumed(context) }
+                quickPasteImage?.let { org.fcitx.fcitx5.android.input.clipboard.ClipboardImages.markQuickSuggestedUsed(it.uri) }
+                quickPasteOtp = null
+                quickPasteImage = null
+                clipboardTimeoutJob?.cancel()
+                clipboardTimeoutJob = null
+                isClipboardFresh = false
+                evalIdleUiState()
+            }
             clipboardUi.suggestionView.apply {
                 setOnClickListener {
                     val otp = quickPasteOtp
@@ -923,8 +974,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
         // Ifboard: inline tools never carry over to another input field
         inputView.translatePanel.setActive(false)
+        inputView.closeClipboardSearch()
         inputView.stopInlineVoice() // 没用过语音就不创建语音条
-        inputView.translatePanel.onActiveChanged = { _ ->
+        inputView.translatePanel.onActiveChanged = { on ->
+            if (on) inputView.closeClipboardSearch()
             quickActions.notifyEntriesChanged()
         }
         // 自动填充服务、剪贴板同步状态等可能在键盘收起期间变了
@@ -937,9 +990,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 org.fcitx.fcitx5.android.input.clipboard.ClipboardImages.checkAndNotifyScreenshot(context, maxAge)
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
-        }
+        refreshPrivate()
         responseToken = Any()
         isCapabilityFlagsPassword = toolbarNumRowOnPassword && capFlags.has(CapabilityFlag.Password)
         isInlineSuggestionPresent = false
@@ -965,7 +1016,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         if (now - voiceCheckedAt > VoiceRecheckMillis) {
             voiceCheckedAt = now
             service.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                val builtin = VoiceInputWindow.isAvailable(service)
+                val builtin = VoiceBar.isAvailable(service)
                 val subtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     val changed = builtin != builtinVoiceCached || (subtype == null) != (voiceInputSubtype == null)
@@ -986,18 +1037,31 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var lastCapFlags: CapabilityFlags? = null
 
     private fun refreshVoiceAvailabilityNow() {
-        builtinVoiceCached = VoiceInputWindow.isAvailable(service)
+        builtinVoiceCached = VoiceBar.isAvailable(service)
         voicePicked = preferredVoiceInput
         voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
         voiceCheckedAt = android.os.SystemClock.uptimeMillis()
     }
 
-    /** 不靠麦克风按钮，直接开始语音输入。密码框里不开 */
-    fun startVoice() {
-        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return
+    /** 菜单按钮换成隐私模式的图标 */
+    fun refreshPrivate() = idleUi.privateMode(org.fcitx.fcitx5.android.ifboard.PrivateMode.active)
+
+    /** 不靠麦克风按钮，直接开始语音输入。密码框里不开，返回 false */
+    fun startVoice(): Boolean {
+        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
         if (builtinVoiceCached == null) refreshVoiceAvailabilityNow()
         if (builtinVoiceCached == true || voiceInputSubtype == null) inputView.voiceBar.start()
         else switchToVoiceInputCallback.onClick(view)
+        return true
+    }
+
+    /** 按住空格或麦克风说话。@return 真的开始听了；换成别的语音输入法时松手就管不着了 */
+    fun startHeldVoice(): Boolean {
+        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
+        if (builtinVoiceCached == null) refreshVoiceAvailabilityNow()
+        if (builtinVoiceCached == true || voiceInputSubtype == null) return inputView.voiceBar.startHeld()
+        switchToVoiceInputCallback.onClick(view)
+        return false
     }
 
     private fun applyVoiceButton(capFlags: CapabilityFlags) {
@@ -1005,7 +1069,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         // fall back to switching to a voice IME when no recognition service exists
         // Gboard always shows the mic; when this phone has no usable recognizer the voice bar says so
         val builtinVoice = builtinVoiceCached == true
-        val shouldShowVoiceInput = showVoiceInputButton && !capFlags.has(CapabilityFlag.Password)
+        val shouldShowVoiceInput = toolbarEndButton == ToolbarEndButton.Voice && !capFlags.has(CapabilityFlag.Password)
         idleUi.setHideKeyboardIsVoiceInput(
             shouldShowVoiceInput,
             when {
@@ -1014,6 +1078,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 else -> switchToVoiceInputCallback
             }
         )
+        // 换成「收起键盘」时没有长按
+        idleUi.hideKeyboardButton.longPressEnabled = shouldShowVoiceInput
     }
 
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
@@ -1030,7 +1096,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         if (window is StatusAreaWindow) {
             // keep the toolbar like Gboard; grid icon becomes a close icon
             statusPanelShown = true
-            idleUi.menuButton.setIcon(R.drawable.ic_gb_close)
+            idleUi.menuOpen = true
             // opening the menu brings the normal toolbar back (the copied text is still in the clipboard panel)
             if (isClipboardFresh) {
                 isClipboardFresh = false
@@ -1058,7 +1124,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     override fun onWindowDetached(window: InputWindow) {
         if (window is StatusAreaWindow) {
             statusPanelShown = false
-            idleUi.menuButton.setIcon(R.drawable.ic_gb_grid_view)
+            idleUi.menuOpen = false
             return
         }
         barStateMachine.push(WindowDetached)

@@ -68,6 +68,8 @@ import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.core.ScancodeMapping
 import org.fcitx.fcitx5.android.core.SubtypeManager
 import org.fcitx.fcitx5.android.core.TextFormatFlag
+import org.fcitx.fcitx5.android.core.minus
+import org.fcitx.fcitx5.android.core.plus
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.InputFeedbacks
@@ -540,11 +542,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
+            is FcitxEvent.ReadyEvent -> onEngineReady()
             is FcitxEvent.CommitStringEvent -> {
                 if (event.data.cursor == -1) commitTyped(event.data.text)
                 else commitText(event.data.text, event.data.cursor)
+                if (inputDeviceMgr.isVirtualKeyboard) inputView?.onCommitted(event.data.text)
             }
             is FcitxEvent.KeyEvent -> event.data.let event@{
+                inputView?.endPredict()
                 settleInk()
                 if (it.states.virtual) {
                     // KeyEvent from virtual keyboard
@@ -667,6 +672,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             is FcitxEvent.IMChangeEvent -> {
                 rememberInputMethod(event.data.uniqueName)
+                currentIm = event.data.uniqueName
+                applyPrivacy()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val im = event.data.uniqueName
                     val subtype = SubtypeManager.subtypeOf(im) ?: return
@@ -1105,6 +1112,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    /** 另起一行。终端这类不收文字的地方还是送回车键 */
+    fun commitNewline() {
+        if (textInterceptor == null && currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        } else commitText("\n")
+    }
+
     fun commitText(text: String, cursor: Int = -1) {
         textInterceptor?.let { it.onCommit(text); return }
         settleInk()
@@ -1253,6 +1267,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
             org.fcitx.fcitx5.android.ifboard.voice.OfflineAsr.onLowMemory()
             HandwritingEngine.onLowMemory()
+            org.fcitx.fcitx5.android.ifboard.predict.NextWords.release()
             org.fcitx.fcitx5.android.ifboard.translate.OfflineTranslate.release()
         }
     }
@@ -1411,7 +1426,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             outInsets.apply {
                 contentTopInsets = inputViewLocation[1]
                 visibleTopInsets = inputViewLocation[1]
-                touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+                // 拼音栏浮在键盘上边，要能点；没有拼音时键盘上面的点按照旧都给应用
+                if (view?.preeditShown == true) {
+                    touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                    touchableRegion.set(0, inputViewLocation[1], decorView.width, decorView.height)
+                    view.collectPreeditRegion(touchableRegion)
+                } else {
+                    touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+                }
             }
         } else {
             val n = decorView.findViewById<View>(android.R.id.navigationBarBackground)?.height ?: 0
@@ -1521,6 +1543,26 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     /** 上次进程结束前在用的键盘，要在引擎启动后报来它自己的默认键盘之前读 */
     private val inputMethodBefore = AppPrefs.getInstance().internal.lastInputMethod.getValue()
 
+    private var currentIm = ""
+
+    /**
+     * 引擎自带的拼音和码表看到 Sensitive 就不记词。英文键盘本来就不在引擎里记，看到它反而会关掉补全，所以不给。
+     * Rime 不看这个标志，见 [org.fcitx.fcitx5.android.ifboard.PrivateMode]。
+     */
+    private fun CapabilityFlags.forPrivacy(): CapabilityFlags {
+        val on = org.fcitx.fcitx5.android.ifboard.PrivateMode.active && !currentIm.startsWith("keyboard-")
+        return CapabilityFlags(if (on) flags + CapabilityFlag.Sensitive else flags - CapabilityFlag.Sensitive)
+    }
+
+    /** 隐私模式开关了，或者换了输入法 */
+    fun applyPrivacy() {
+        if (currentInputEditorInfo?.isTypeNull() != false) return
+        val flags = capabilityFlags.forPrivacy()
+        if (flags == capabilityFlags) return
+        capabilityFlags = flags
+        postFcitxJob { setCapFlags(flags) }
+    }
+
     private fun rememberInputMethod(im: String) {
         // 还没恢复之前报来的是引擎的默认键盘；密码框里会临时换成英文。都不是用户选的
         if (firstBindInput) return
@@ -1536,6 +1578,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         postFcitxJob {
             // ensure InputContext has been created before focusing it
             activate(uid, pkgName)
+            engineBound = true
         }
         if (firstBindInput) {
             firstBindInput = false
@@ -1552,6 +1595,33 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             postFcitxJob {
                 if (enabledIme().any { it.uniqueName == im }) activateIme(im)
             }
+        }
+    }
+
+    /** 引擎接上过应用。之后再收到「就绪」，说明引擎中途重启过 */
+    @Volatile
+    private var engineBound = false
+
+    /**
+     * 引擎重启（下载语法模型、删词库、同步失败后重来……）会忘掉正在打字的应用，
+     * 而系统只在换应用时才来 [onBindInput]：不自己接回去，留在原来的应用里按键全没反应。
+     */
+    private fun onEngineReady() {
+        if (!engineBound) return
+        val uid = currentInputBinding?.uid ?: return
+        val pkgName = pkgNameCache.forUid(uid)
+        val flags = capabilityFlags
+        val typing = currentInputEditorInfo?.isTypeNull() == false
+        val im = AppPrefs.getInstance().internal.lastInputMethod.getValue()
+        // 没打完的字母引擎已经不记得了，留成普通文字，别让后面打的字把它盖掉
+        resetComposingState()
+        currentInputConnection?.finishComposingText()
+        postFcitxJob {
+            activate(uid, pkgName)
+            // 重启后引擎回到它自己的默认键盘
+            if (!flags.has(CapabilityFlag.Password) && enabledIme().any { it.uniqueName == im }) activateIme(im)
+            setCapFlags(flags)
+            if (typing) focus(true)
         }
     }
 
@@ -1596,7 +1666,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // right cursor position, try to workaround this would simply introduce more bugs.
         selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
         resetComposingState()
-        val flags = CapabilityFlags.fromEditorInfo(attribute)
+        org.fcitx.fcitx5.android.ifboard.PrivateMode.onField(attribute)
+        val flags = CapabilityFlags.fromEditorInfo(attribute).forPrivacy()
         capabilityFlags = flags
         // EditorInfo may change between onStartInput and onStartInputView
         inputDeviceMgr.notifyOnStartInput(attribute)
@@ -1629,6 +1700,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onKeyboardShown()
         // 离线语音：后台预加载模型，按麦克风即可立即开始听（未下载模型时不做任何事）
         org.fcitx.fcitx5.android.ifboard.voice.OfflineAsr.preload(applicationContext)
+        org.fcitx.fcitx5.android.ifboard.predict.NextWords.prepare(applicationContext)
         postFcitxJob {
             focus(true)
         }
@@ -1790,6 +1862,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             if (position != composingText.cursor) {
                 // cursor in InvokeActionEvent counts by "UTF-8 characters"
                 val codePointPosition = composingText.codePointCountUntil(position)
+                if (inlinePreedit()) {
+                    // 拼音写在输入框里时，点它和点拼音栏一样
+                    inputView?.editPreedit(position, composingText.toString())
+                    return
+                }
                 postFcitxJob {
                     if (updateIndex != cursorUpdateIndex) return@postFcitxJob
                     Timber.d("handleCursorUpdate: move fcitx cursor to $codePointPosition")
@@ -1962,10 +2039,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         resetComposingState()
         // 收起键盘时必须停止语音识别，否则识别器会自动续听并一直占用麦克风
         inputView?.stopInlineVoice()
+        inputView?.closeClipboardSearch()
         inputView?.showInkCandidates(emptyList())
         penBar?.show(emptyList())
         org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onKeyboardHidden()
         org.fcitx.fcitx5.android.ifboard.voice.OfflineAsr.onKeyboardHidden()
+        inputView?.endPredict()
+        org.fcitx.fcitx5.android.ifboard.predict.NextWords.flush(applicationContext)
         postFcitxJob {
             focusOutIn()
         }
@@ -1979,6 +2059,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             focus(false)
         }
         capabilityFlags = CapabilityFlags.DefaultFlags
+        org.fcitx.fcitx5.android.ifboard.PrivateMode.onLeave()
     }
 
     override fun onUnbindInput() {
@@ -1997,6 +2078,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         runCatching { unregisterReceiver(screenStateReceiver) }
         MiuiBottomBar.unlisten(this)
         inputView?.stopInlineVoice()
+        inputView?.closeClipboardSearch()
         screenshotDebounceJob?.cancel()
         mediaScreenshotObserver?.let { runCatching { contentResolver.unregisterContentObserver(it) } }
         smsOtpObserver?.let { runCatching { contentResolver.unregisterContentObserver(it) } }

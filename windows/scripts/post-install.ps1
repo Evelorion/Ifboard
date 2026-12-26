@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$AutoStart,
     [switch]$RemoveMsPinyin,
     [switch]$LanguageOnly,
@@ -211,7 +211,7 @@ if (-not (Test-Path $installYaml)) {
     $starterYaml = @"
 distribution_code_name: Weasel
 distribution_name: "Ifboard"
-distribution_version: 1.7.4
+distribution_version: 1.7.5
 installation_id: "PC-$safeMachine"
 "@
     [System.IO.File]::WriteAllText($installYaml, $starterYaml, [System.Text.UTF8Encoding]::new($false))

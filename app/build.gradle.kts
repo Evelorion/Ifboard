@@ -71,7 +71,10 @@ fcitxComponent {
     // exclude (delete immediately after install) tables that nobody would use
     excludeFiles = listOf("cangjie", "erbi", "qxm", "wanfeng").map {
         "usr/share/fcitx5/inputmethod/$it.conf"
-    }
+    } + listOf("db", "wbpy", "wbx", "zrm").map {
+        // Ifboard: 自带拼音和五笔的数据改成按需下载（ifboard/FcitxChineseData.kt）
+        "usr/share/fcitx5/table/$it.main.dict"
+    } + listOf("extb.dict", "sc.dict", "zh_CN.lm", "zh_CN.lm.predict").map { "usr/share/libime/$it" }
     installPrebuiltAssets = true
 }
 
@@ -136,6 +139,8 @@ dependencies {
     implementation(libs.splitties.views.recyclerview)
     implementation(libs.aboutlibraries.core)
     testImplementation(libs.junit)
+    // android.jar 里的 org.json 只有空壳，单测要真的
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.lifecycle.testing)

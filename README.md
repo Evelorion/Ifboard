@@ -40,12 +40,12 @@
 
 - **输入方案**：全拼、双拼、九键、注音、仓颉、五笔、笔画等，另有英文和近 30 种语言。各平台支持的方案不同，安卓最全。
 - **纠错与滑行**：按偏时根据前后文纠正，手机上中英文都能滑行输入。
-- **词库**：雾凇拼音或万象词库，可选语法模型。学到的词可以查看和删除。
+- **词库**：雾凇拼音或万象词库，可选语法模型。学到的词可以查看和删除；安卓可以打开自动联想，接着猜下一个词。
 - **候选**：电脑上按 ↓ 可以展开更多候选词，用方向键或数字键选。
 - **外观**：键盘颜色可跟随当前应用，主色可调；横屏可左右分开，或加一块数字键（安卓）。皮肤可以导入和导出（安卓）；iPad 使用和系统键盘相近的排法。
-- **语音、手写和翻译**（安卓）：语音可离线识别；手写支持手指和手写笔；翻译可在线、离线，或使用自己的接口。
+- **语音、手写和翻译**（安卓）：语音可离线识别，也可以按住空格说话；手写支持手指和手写笔；翻译可在线、离线，或使用自己的接口。
 - **多设备同步**：剪贴板、截图、文件、词库和设置，发出前加密。
-- **隐私**：打字、学词、离线语音、离线翻译和手写认字都在本机完成。只有同步、下载、翻译、检查更新等功能会联网。
+- **隐私**：安卓可以打开隐私模式，不记词、不记剪贴板，也不同步。打字、学词、离线语音、离线翻译和手写认字都在本机完成。只有同步、下载、翻译、检查更新等功能会联网。
 
 ## 安装
 
@@ -56,6 +56,10 @@
 | iPhone / iPad（测试版） | `Ifboard-iOS-<版本>-unsigned.ipa` | [所有版本](https://github.com/Wlaina/Ifboard/releases) |
 
 各平台不一定同时更新。Windows 和 iPhone 请在「所有版本」里找最近一个带对应文件的版本。
+
+<!-- 国内网盘：填好链接后去掉这行注释的头尾就会显示
+从 GitHub 下载太慢的话，也可以用国内网盘：[网盘名](链接)（提取码：xxxx）。网盘里的文件和 GitHub 上的一样，更新可能晚一点。
+-->
 
 - **Android**：首次打开有新手引导。小米、vivo 等手机上，如果键盘上的按钮没反应，请允许「后台弹出界面」。小米、红米可以在系统设置的「全面屏键盘优化」里选「多功能键盘」，显示系统自带的底部功能条。
 - **Windows**：双击安装，详见 [Windows 说明](windows/README.md)。
@@ -117,6 +121,7 @@
 - [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)（Apache-2.0，离线语音识别引擎）
 - [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) 的 PP-OCRv6 小号识别模型（Apache-2.0，手写认字用，不随安装包分发，由应用下载；字表 `handwriting_chars.txt` 取自它的配置）、[ONNX Runtime](https://github.com/microsoft/onnxruntime)（MIT）
 - [browsermt/bergamot-translator](https://github.com/browsermt/bergamot-translator)（MPL-2.0，离线翻译引擎，用 `ifboard/offline-translate/build.sh` 从官方源码编译）、[Mozilla 翻译模型](https://github.com/mozilla/translations)（MPL-2.0，不随安装包分发，由应用从 Mozilla 服务器下载）
+- 联想词表 `ifboard/predict/predict.dat` 用 [librime-predict](https://github.com/rime/librime-predict) 的统计数据（BSD-3-Clause）、雾凇词库和 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）生成
 - 英文词频 `ifboard/data/ifb_en_freq.tsv` 取自 [AOSP LatinIME](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/) `en_US_wordlist`（Apache-2.0，见 `ifboard/data/NOTICE.LatinIME`）
 - [Google Sans](https://github.com/googlefonts/googlesans)（SIL OFL 1.1）、[Material Symbols](https://github.com/google/material-design-icons)（Apache-2.0）
 - 本项目与 Google、Gboard 无关联；文中提及仅用于描述交互与尺寸参照标准。

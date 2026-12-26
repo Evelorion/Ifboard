@@ -56,7 +56,7 @@ enum class SettingsCategory(
         R.string.ifb_cat_voice,
         "语音输入",
         R.drawable.ic_baseline_keyboard_voice_24,
-        "离线识别与语音按钮",
+        "离线识别、说完改准、豆包语音",
         "输入"
     ),
     Handwriting(
@@ -84,7 +84,7 @@ enum class SettingsCategory(
         R.string.ifb_cat_gestures,
         "滑行与手势",
         R.drawable.ic_ifb_cat_gestures,
-        "滑行输入、空格滑动、字母键上下滑",
+        "滑行输入、空格滑动、按键上下滑",
         "按键"
     ),
     Keys(
@@ -370,17 +370,17 @@ object SettingsSearchCatalog {
         ),
         SearchableSettingItem(
             id = "common_voice_btn",
-            category = SettingsCategory.Voice,
-            sectionTitle = "语音按钮",
-            title = "显示语音输入按钮",
-            subtitle = "在工具栏最右侧显示麦克风，点击即可语音输入",
-            targetKey = "show_voice_input_button",
-            keywords = "语音 麦克风 听写 voice mic yy mkf"
+            category = SettingsCategory.Toolbar,
+            sectionTitle = "菜单栏",
+            title = "最右边的按钮",
+            subtitle = "放麦克风，或换成收起键盘",
+            targetKey = "ifb_toolbar_end_button",
+            keywords = "语音 麦克风 听写 按住说话 长按 收起 放下 隐藏 键盘 voice mic hold hide yy mkf sq"
         ),
         SearchableSettingItem(
             id = "common_preferred_voice",
             category = SettingsCategory.Voice,
-            sectionTitle = "语音按钮",
+            sectionTitle = "语音输入时",
             title = "首选语音输入法",
             subtitle = "无系统语音识别服务时使用的备用语音输入法",
             targetKey = "preferred_voice_input",
@@ -488,7 +488,7 @@ object SettingsSearchCatalog {
         SearchableSettingItem(
             id = "voice_show_scheme",
             category = SettingsCategory.Voice,
-            sectionTitle = "语音按钮",
+            sectionTitle = "语音输入时",
             title = "说话时显示当前方案",
             subtitle = "菜单栏上的小标签，写着在用哪种识别",
             targetKey = "ifb_voice_show_scheme",
@@ -513,6 +513,15 @@ object SettingsSearchCatalog {
             keywords = "热词 人名 术语 语音 学习 常用词 hotwords rc yy"
         ),
         SearchableSettingItem(
+            id = "voice_doubao",
+            category = SettingsCategory.Voice,
+            sectionTitle = "豆包语音（可以不用）",
+            title = "豆包密钥",
+            subtitle = "用自己的火山引擎密钥，联网识别更准",
+            targetKey = "ifb_voice_doubao_key",
+            keywords = "豆包 火山引擎 字节 联网 语音 识别 密钥 API key doubao volcengine db yy"
+        ),
+        SearchableSettingItem(
             id = "voice_ai",
             category = SettingsCategory.Voice,
             sectionTitle = "AI（可以不用）",
@@ -534,9 +543,9 @@ object SettingsSearchCatalog {
         SearchableSettingItem(
             id = "keys_swipe_actions",
             category = SettingsCategory.Gestures,
-            sectionTitle = "字母键",
-            title = "字母键上滑 / 下滑",
-            subtitle = "往哪边滑、滑多远，给字母键指定滑动时做什么，或输入自定义文字和符号",
+            sectionTitle = "按键滑动",
+            title = "按键上滑 / 下滑",
+            subtitle = "往哪边滑、滑多远，给字母键、删除键、逗号键等指定滑动时做什么",
             targetKey = "ifb_keys_swipe_actions",
             keywords = "下滑 滑动 手势 自定义 快捷 全选 复制 粘贴 撤销 swipe gesture xh zdy ss"
         ),
@@ -602,6 +611,24 @@ object SettingsSearchCatalog {
             subtitle = "在空格左侧显示地球 / 中英切换键",
             targetKey = "show_lang_switch_key",
             keywords = "地球键 语言键 中英切换 切换键 隐藏地球键 空格加宽 language switch globe zyqhj dqj"
+        ),
+        SearchableSettingItem(
+            id = "lang_key_words",
+            category = SettingsCategory.Languages,
+            sectionTitle = "切换语言",
+            title = "地球键显示「中/英」",
+            subtitle = "看一眼就知道现在是中文还是英文",
+            targetKey = "ifb_lang_key_words",
+            keywords = "中英 地球键 切换键 状态 文字 zy dqj"
+        ),
+        SearchableSettingItem(
+            id = "lang_key_right",
+            category = SettingsCategory.Languages,
+            sectionTitle = "切换语言",
+            title = "地球键放到右边",
+            subtitle = "放在句号和回车中间",
+            targetKey = "ifb_lang_key_right",
+            keywords = "中英 地球键 切换键 右边 位置 zy dqj yb"
         ),
         SearchableSettingItem(
             id = "keys_lang_switch_behavior",
@@ -676,9 +703,18 @@ object SettingsSearchCatalog {
             keywords = "长按空格 语音 说话 voice 输入法选择 中英切换 space long press cakg"
         ),
         SearchableSettingItem(
+            id = "keys_voice_hold_keep",
+            category = SettingsCategory.Gestures,
+            sectionTitle = "空格键",
+            title = "松开空格后接着听",
+            subtitle = "长按空格是语音输入时，松手停不停",
+            targetKey = "ifb_voice_hold_keep",
+            keywords = "长按空格 语音 按住说话 松开 停止 对讲 取消 hold to talk azsh yy"
+        ),
+        SearchableSettingItem(
             id = "keys_swipe_symbol",
             category = SettingsCategory.Gestures,
-            sectionTitle = "字母键",
+            sectionTitle = "按键滑动",
             title = "往哪个方向滑",
             subtitle = "字母键上滑、下滑，或两边都能滑",
             targetKey = "ifb_keys_swipe_actions",
@@ -881,6 +917,51 @@ object SettingsSearchCatalog {
             subtitle = "将虚拟键盘切换为可自由拖动的悬浮窗口",
             targetKey = "floating_keyboard",
             keywords = "悬浮 浮动 单手 拖动 floating keyboard xf xfjp ds"
+        ),
+        SearchableSettingItem(
+            id = "floating_opacity",
+            category = SettingsCategory.Toolbar,
+            sectionTitle = "键盘形态",
+            title = "悬浮键盘的不透明度",
+            subtitle = "悬浮时能透出后面的内容",
+            targetKey = "ifb_floating_opacity",
+            keywords = "悬浮 透明 半透明 不透明度 opacity xf tm btm"
+        ),
+        SearchableSettingItem(
+            id = "landscape_floating",
+            category = SettingsCategory.Toolbar,
+            sectionTitle = "键盘形态",
+            title = "横屏自动悬浮",
+            subtitle = "横过来就变成悬浮的小窗口，少挡画面",
+            targetKey = "ifb_landscape_floating",
+            keywords = "横屏 悬浮 游戏 弹幕 视频 landscape floating hp xf yx dm"
+        ),
+        SearchableSettingItem(
+            id = "landscape_floating_remember",
+            category = SettingsCategory.Toolbar,
+            sectionTitle = "键盘形态",
+            title = "记住上次横屏的样子",
+            subtitle = "上次是悬浮还是停靠，这次还那样",
+            targetKey = "ifb_landscape_floating_remember",
+            keywords = "横屏 悬浮 记忆 记住 停靠 landscape hp jz"
+        ),
+        SearchableSettingItem(
+            id = "split_symbol",
+            category = SettingsCategory.Keys,
+            sectionTitle = "最下面一排",
+            title = "符号和数字分成两个键",
+            subtitle = "「?123」变成「符」和「123」",
+            targetKey = "ifb_split_symbol_key",
+            keywords = "符号 数字 九宫格 分开 拆开 ?123 fh sz fk"
+        ),
+        SearchableSettingItem(
+            id = "return_long_press",
+            category = SettingsCategory.Keys,
+            sectionTitle = "最下面一排",
+            title = "长按回车",
+            subtitle = "换行，或开关悬浮键盘",
+            targetKey = "ifb_return_long_press",
+            keywords = "回车 换行 长按 发送 悬浮 enter return newline hc hh"
         ),
         SearchableSettingItem(
             id = "keys_haptic_press",
@@ -1518,9 +1599,9 @@ object SettingsSearchCatalog {
         SearchableSettingItem(
             id = "keys_swipe_distance",
             category = SettingsCategory.Gestures,
-            sectionTitle = "字母键",
+            sectionTitle = "按键滑动",
             title = "要滑多远",
-            subtitle = "在「字母键上滑 / 下滑」里调，容易误触就选长一点",
+            subtitle = "在「按键上滑 / 下滑」里调，容易误触就选长一点",
             targetKey = "ifb_keys_swipe_actions",
             keywords = "下滑 距离 灵敏度 误触 swipe xh lmd"
         ),
@@ -1877,9 +1958,63 @@ object SettingsSearchCatalog {
             keywords = "语言 键盘 下载 词典 外语 小语种 匈牙利 德语 法语 西班牙 葡萄牙 意大利 俄语 希腊 土耳其 波兰 捷克 越南 印尼 language keyboard store yy jp xzl"
         ),
         SearchableSettingItem(
+            id = "dict_private",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "隐私模式",
+            title = "隐私模式",
+            subtitle = "打开后不记词、不记剪贴板，也不同步",
+            targetKey = "ifb_private_manual",
+            keywords = "隐私 无痕 不记录 不学习 暂停 同步 剪贴板 private incognito ysms ys wh"
+        ),
+        SearchableSettingItem(
+            id = "dict_private_auto",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "隐私模式",
+            title = "无痕页面里自动打开",
+            subtitle = "Chrome 的无痕标签页等要求不记录的地方",
+            targetKey = "ifb_private_auto",
+            keywords = "隐私 无痕 自动 浏览器 chrome private incognito ysms wh"
+        ),
+        SearchableSettingItem(
+            id = "dict_predict",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "自动联想",
+            title = "猜下一个词",
+            subtitle = "打完一个词，菜单栏上接着给出可能的下一个词",
+            targetKey = "ifb_predict",
+            keywords = "自动联想 联想 预测 下一个词 猜词 上屏后 predict next word suggestion zdlx lx yc"
+        ),
+        SearchableSettingItem(
+            id = "dict_predict_amount",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "自动联想",
+            title = "出多少",
+            subtitle = "少一点、适中、多一点",
+            targetKey = "ifb_predict_amount",
+            keywords = "自动联想 联想 强度 数量 个数 太多 predict lx qd"
+        ),
+        SearchableSettingItem(
+            id = "dict_predict_learn",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "自动联想",
+            title = "跟着我的习惯",
+            subtitle = "先出你打过的词",
+            targetKey = "ifb_predict_learn",
+            keywords = "自动联想 联想 习惯 学习 记住 学到的词 predict learn lx xg xx"
+        ),
+        SearchableSettingItem(
+            id = "dict_predict_hidden",
+            category = SettingsCategory.Dictionary,
+            sectionTitle = "自动联想",
+            title = "不再显示的词",
+            subtitle = "把点错的联想词放回来",
+            targetKey = "ifb_predict_hidden",
+            keywords = "自动联想 联想 屏蔽 隐藏 忘记 恢复 不再显示 predict hidden lx"
+        ),
+        SearchableSettingItem(
             id = "dict_quick_phrase",
             category = SettingsCategory.Dictionary,
-            sectionTitle = "联想与短语",
+            sectionTitle = "补全与短语",
             title = "快速短语",
             subtitle = "管理 Fcitx 快捷短语缩写展开条目",
             targetKey = "ifb_dict_quick_phrase",
@@ -1906,7 +2041,7 @@ object SettingsSearchCatalog {
         SearchableSettingItem(
             id = "dict_completions",
             category = SettingsCategory.Dictionary,
-            sectionTitle = "联想与短语",
+            sectionTitle = "补全与短语",
             title = "个人补全词条",
             subtitle = "邮箱、地址等打到前 4 个字母就提示；常打的新词自动学习",
             targetKey = "ifb_dict_completions",
@@ -1915,7 +2050,7 @@ object SettingsSearchCatalog {
         SearchableSettingItem(
             id = "dict_learned_words",
             category = SettingsCategory.Dictionary,
-            sectionTitle = "联想与短语",
+            sectionTitle = "补全与短语",
             title = "学到的词",
             subtitle = "查看、删除或全部清除自动学到的新词（跨设备同步屏蔽）",
             targetKey = "ifb_dict_learned_words",
@@ -2095,6 +2230,15 @@ object SettingsSearchCatalog {
             keywords = "自动更新 检查更新 auto update zdgx"
         ),
         SearchableSettingItem(
+            id = "about_storage_usage",
+            category = SettingsCategory.About,
+            sectionTitle = "存储",
+            title = "空间占用",
+            subtitle = "查看词库、模型和缓存各占多少，可按需清理",
+            targetKey = "ifb_storage_usage",
+            keywords = "空间 占用 存储 大小 清理 缓存 太大 删除 释放 瘦身 内存 storage space size cache clean clear kj zy cc dx ql hc tt sc"
+        ),
+        SearchableSettingItem(
             id = "about_setup_guide",
             category = SettingsCategory.About,
             sectionTitle = "帮助与文档",
@@ -2172,6 +2316,8 @@ object SettingsSearchCatalog {
         "ifb_adv_cloud_backup", "ifb_adv_cloud_restore" -> Features.dictSyncAvailable
         "ifb_handwriting_stylus", "ifb_handwriting_scribble", "ifb_handwriting_pen_bar", "ifb_handwriting_gestures" -> org.fcitx.fcitx5.android.ifboard.handwriting.HandwritingPrefs.stylusSupported
         "ifb_sync_wizard" -> Features.syncEnabled
+        "ifb_dict_custom_phrase" ->
+            org.fcitx.fcitx5.android.ifboard.FcitxChineseData.installed(org.fcitx.fcitx5.android.FcitxApplication.getInstance())
         "ifb_clip_pairing", SyncPlan.PREF_METHOD, SyncPlan.PREF_BACKUP, Features.PREF_TRANSFER -> syncReady
         else -> true
     }

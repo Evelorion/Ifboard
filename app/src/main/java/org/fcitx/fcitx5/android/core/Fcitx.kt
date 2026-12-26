@@ -459,6 +459,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         }
 
         override fun nativeStartup() {
+            org.fcitx.fcitx5.android.ifboard.FcitxChineseData.keepIfUsed(context, DataManager.dataDir)
             DataManager.sync()
             if (!invokeStartupFcitx()) {
                 Timber.e("startupFcitx failed to load androidfrontend, rebuilding dataDir and retrying once...")
@@ -467,10 +468,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                     throw IllegalStateException("Failed to start fcitx5: androidfrontend addon could not be loaded")
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                lifecycle.launchWhenReady {
-                    SubtypeManager.syncWith(enabledIme())
-                }
+            lifecycle.launchWhenReady {
+                org.fcitx.fcitx5.android.ifboard.FcitxChineseData.dropMissing(context, this@Fcitx)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) SubtypeManager.syncWith(enabledIme())
             }
         }
 
@@ -526,7 +526,12 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
-            is FcitxEvent.ReadyEvent -> lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
+            is FcitxEvent.ReadyEvent -> {
+                // 重启过的话，上次没打完的内容已经不在了
+                clientPreeditCached = FormattedText.Empty
+                inputPanelCached = FcitxEvent.InputPanelEvent.Data()
+                lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
+            }
             is FcitxEvent.IMChangeEvent -> inputMethodEntryCached = event.data
             is FcitxEvent.StatusAreaEvent -> {
                 val (actions, im) = event.data

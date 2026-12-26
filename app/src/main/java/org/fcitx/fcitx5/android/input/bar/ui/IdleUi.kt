@@ -63,6 +63,13 @@ class IdleUi(
 
     private var inPrivate = false
 
+    /** 磁贴页开着：菜单按钮变成叉 */
+    var menuOpen = false
+        set(value) {
+            field = value
+            updateMenuButtonIcon()
+        }
+
     private val translateDirection by lazy {
         if (ctx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1f else -1f
     }
@@ -232,7 +239,8 @@ class IdleUi(
 
     private fun updateMenuButtonIcon() {
         menuButton.setIcon(
-            if (inPrivate) R.drawable.ic_view_private
+            if (menuOpen) R.drawable.ic_gb_close
+            else if (inPrivate) R.drawable.ic_view_private
             else R.drawable.ic_gb_grid_view
         )
     }
@@ -265,7 +273,7 @@ class IdleUi(
             hideKeyboardButton.setCircleBackground(theme.keyBackgroundColor)
             hideKeyboardButton.contentDescription = ctx.getString(R.string.switch_to_voice_input)
         } else {
-            hideKeyboardButton.setIcon(R.drawable.ic_baseline_arrow_drop_down_24)
+            hideKeyboardButton.setIcon(R.drawable.ic_baseline_keyboard_arrow_down_24)
             hideKeyboardButton.setCircleBackground(null)
             hideKeyboardButton.contentDescription = ctx.getString(R.string.hide_keyboard)
         }

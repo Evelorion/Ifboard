@@ -86,6 +86,12 @@ for f in $R/rime_ice.schema.yaml $R/double_pinyin*.schema.yaml; do
   grep -q 'lua_filter@\*ifb_codes' "$f" || sed -i '0,/^    - simplifier@emoji/s//    - lua_filter@*ifb_codes\n    - simplifier@emoji/' "$f"
   grep -q 'lua_filter@\*ifb_codes' "$f" || { echo "ifb_codes not added to $f" >&2; exit 1; }
 done
+# 点拼音栏改前面的拼音（ifb_caret.lua）：放在最前面，键盘发来的键值别的处理器不认识
+for f in $R/rime_ice.schema.yaml $R/double_pinyin*.schema.yaml $R/t9.schema.yaml; do
+  [ -f "$f" ] || continue
+  grep -q 'lua_processor@\*ifb_caret' "$f" || sed -i '0,/^  processors:.*$/s//&\n    - lua_processor@*ifb_caret/' "$f"
+  grep -q 'lua_processor@\*ifb_caret' "$f" || { echo "ifb_caret not added to $f" >&2; exit 1; }
+done
 # 墨奇音形（小鹤双拼 + 开源形码，四码上屏）
 mkdir -p $R/lua/sbxlm
 cp ifboard/data/schemas/moqi/*.yaml $R/
@@ -121,6 +127,8 @@ printf '%s\n' '[Behavior]' 'ShowInputMethodInformation=False' \
   'ShowInputMethodInformationWhenFocusIn=False' 'ShowFirstInputMethodInformation=False' > $U/config/config
 # 一键部署用的 Cloudflare 中转脚本（ifboard/clipsync/RelayDeployer.kt 上传它）
 cp cloudflare/relay/src/index.js $U/relay.js
+# 自动联想的数据（ifboard/predict/make-predict.py 生成）
+cp ifboard/predict/predict.dat $U/predict.dat
 # 日语：边打边给候选，第一次按空格就列出全部候选
 printf '%s\n' '[General]' 'NTriggersToShowCandWin=1' 'PredictOnInput=True' > $U/config/conf/anthy.conf
 printf 'EnableWordHint=True\nPageSize=5\nInsertSpace=True\n' > $U/config/conf/androidkeyboard.conf

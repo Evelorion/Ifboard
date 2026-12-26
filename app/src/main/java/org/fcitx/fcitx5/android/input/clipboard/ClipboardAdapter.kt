@@ -119,6 +119,10 @@ abstract class ClipboardAdapter(
                     ) {
                         onReveal(entry.id)
                     }
+                } else {
+                    menu.item(android.R.string.copy, R.drawable.ic_baseline_content_copy_24, iconTint) {
+                        onCopy(entry)
+                    }
                 }
                 menu.item(R.string.edit, R.drawable.ic_baseline_edit_24, iconTint) {
                     onEdit(entry.id)
@@ -156,6 +160,8 @@ abstract class ClipboardAdapter(
     abstract fun onPin(id: Int)
 
     abstract fun onUnpin(id: Int)
+
+    abstract fun onCopy(entry: ClipboardEntry)
 
     abstract fun onEdit(id: Int)
 

@@ -46,12 +46,15 @@ object OfflineAsr {
     interface Listener {
         fun onReady()
         fun onPartial(text: String)
+        /** 说完一句，[draft] 是边听边出的字。这时已经接着听下一句了，改准后的字随后由 [onFinal] 给出 */
+        fun onSentence(draft: String)
+        /** 改准好的一句，先后顺序和 [onSentence] 一样，一句对一句 */
         fun onFinal(text: String)
         /** 0..10，与系统识别服务的 rmsdB 范围大致一致 */
         fun onLevel(level: Float)
         fun onError(message: String)
-        /** 正在改准刚说完的一句 */
-        fun onRefining() {}
+        /** [finish] 之后，录下的话都认出来了，只差改准 */
+        fun onDrafted() {}
         /** [finish] 之后最后一句也处理完了 */
         fun onFinished() {}
     }
@@ -91,6 +94,9 @@ object OfflineAsr {
 
     /** 趁停顿提前改准，见 [EarlyPass] */
     private val earlyExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "ifb-offline-asr-early").apply { isDaemon = true } }
+
+    /** 整句改准放在这里做，不耽误接着听后面的话 */
+    private val refineExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "ifb-offline-asr-refine").apply { isDaemon = true } }
 
     private fun usedRecently(ctx: Context): Boolean {
         if (lastUsed < 0) {
@@ -163,45 +169,15 @@ object OfflineAsr {
 
     val running get() = worker != null
 
-    private val spaceAroundCjkPunct = Regex("\\s*([，。！？、；：“”‘’（）《》])\\s*")
-    private val spaceBetweenCjk = Regex("(?<=[\\u3400-\\u9fff])\\s+(?=[\\u3400-\\u9fff])")
-
-    private val multiSpace = Regex(" {2,}")
-
-    /**
-     * 去掉中文标点前后、汉字之间多余的空格（模型输出常带空格），
-     * 再把中文逗号、句号换成英文标点加一个空格（「, 」「. 」）。
-     */
-    fun tidy(text: String): String =
-        text.trim().replace(spaceAroundCjkPunct, "$1").replace(spaceBetweenCjk, "")
-            .replace("，", ", ").replace("。", ". ")
-            .replace(multiSpace, " ").trim()
-
-    private fun isCjk(c: Char) = c in '\u3400'..'\u9fff'
-    private fun isWordChar(c: Char) = c.isLetterOrDigit() && !isCjk(c)
-
-    /**
-     * 新一句接在已有文字后面时用的分隔：英文/数字之间补空格，汉字后面补逗号，
-     * 已有标点或空白时不补。
-     */
-    fun separator(before: CharSequence?, next: String): String {
-        val prev = before?.lastOrNull() ?: return ""
-        val first = next.firstOrNull() ?: return ""
-        return when {
-            prev.isWhitespace() -> ""
-            isWordChar(prev) && isWordChar(first) -> " "
-            isCjk(prev) && !(first in "，。！？、；：,.!?;:") -> ", "
-            prev in ",.!?;:" && !first.isWhitespace() -> " "
-            isWordChar(prev) && isCjk(first) -> " "
-            else -> ""
-        }
-    }
-
     /** 正在用（或刚用完还没退出的）录音线程。停止后它可能还在识别最后一小段，这时不能释放引擎，否则直接闪退 */
     @Volatile
     private var recording: Thread? = null
 
-    fun start(ctx: Context, listener: Listener) {
+    /**
+     * [heard] 是别的识别已经录下、但没认出来的声音，先听完它再接着听；
+     * [listen] 为 false 时只听这一段，不开麦克风。
+     */
+    fun start(ctx: Context, listener: Listener, heard: List<FloatArray> = emptyList(), listen: Boolean = true) {
         val prev = recording
         stop()
         main.removeCallbacks(releaseRunnable)
@@ -213,7 +189,7 @@ object OfflineAsr {
         worker = Thread({
             // 上一段的录音线程最多再读 100 ms 就会退出；等它释放麦克风，避免新录音初始化失败
             runCatching { prev?.join(1000) }
-            loop(app, gen, listener)
+            loop(app, gen, listener, heard, listen)
         }, "ifb-offline-asr").also {
             recording = it
             it.start()
@@ -295,7 +271,7 @@ object OfflineAsr {
     }
 
     /** 录音单独一个线程：识别、联网改正再慢，也不会漏掉这期间说的话。[done] 表示不会再有新的声音 */
-    private class Recorder(private val ar: AudioRecord, private val alive: () -> Boolean, private val level: (Float) -> Unit) : Thread("ifb-offline-asr-rec") {
+    internal class Recorder(private val ar: AudioRecord?, private val alive: () -> Boolean, private val level: (Float) -> Unit) : Thread("ifb-offline-asr-rec") {
         val queue = LinkedBlockingDeque<FloatArray>()
         @Volatile
         var done = false
@@ -305,7 +281,7 @@ object OfflineAsr {
         override fun run() {
             try {
                 val buf = ShortArray(SAMPLE_RATE / 10) // 100 ms
-                while (alive()) {
+                while (ar != null && alive()) {
                     val n = ar.read(buf, 0, buf.size)
                     if (n < 0) {
                         error = "录音中断（$n）"
@@ -325,8 +301,8 @@ object OfflineAsr {
                 error = "录音出错"
             } finally {
                 done = true
-                runCatching { ar.stop() }
-                runCatching { ar.release() }
+                runCatching { ar?.stop() }
+                runCatching { ar?.release() }
             }
         }
     }
@@ -386,8 +362,22 @@ object OfflineAsr {
     /** 比这一句最响的地方轻 20 分贝以上，或者本来就几乎没声音 */
     internal fun isQuiet(rms: Float, peak: Float) = rms < 0.003f || rms < peak * 0.1f
 
+    /** 打开麦克风并开始录。被占用、没有权限时返回 null */
     @SuppressLint("MissingPermission")
-    private fun loop(ctx: Context, gen: Int, l: Listener) {
+    internal fun openMic(): AudioRecord? {
+        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val ar = runCatching {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, SAMPLE_RATE / 5 * 2)
+            )
+        }.getOrNull() ?: return null
+        if (ar.state == AudioRecord.STATE_INITIALIZED && runCatching { ar.startRecording() }.isSuccess) return ar
+        runCatching { ar.release() }
+        return null
+    }
+
+    private fun loop(ctx: Context, gen: Int, l: Listener, heard: List<FloatArray>, listen: Boolean) {
         fun current() = generation == gen
         fun post(block: () -> Unit) = main.post { if (current()) block() }
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -397,19 +387,12 @@ object OfflineAsr {
         // 模型还没加载好也先开始录音：录下的声音排队，模型一就绪就补识别，用户不必等
         val loading = FutureTask { load(ctx) }
         if (recognizer != null) loading.run() else Thread(loading, "ifb-offline-asr-load").start()
-        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val ar = runCatching {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, SAMPLE_RATE / 5 * 2)
-            )
-        }.getOrNull()
-        if (ar == null || ar.state != AudioRecord.STATE_INITIALIZED || runCatching { ar.startRecording() }.isFailure) {
-            runCatching { ar?.release() }
+        val ar = if (!listen) null else openMic() ?: run {
             post { l.onError("麦克风被占用或不可用") }
             return
         }
         val rec = Recorder(ar, { current() && finishing != gen }) { v -> post { l.onLevel(v) } }
+        rec.queue.addAll(heard)
         rec.start()
         var stream: OnlineStream? = null
         try {
@@ -433,19 +416,25 @@ object OfflineAsr {
             fun feed(samples: FloatArray): Boolean {
                 s.acceptWaveform(samples, SAMPLE_RATE)
                 while (r.isReady(s)) r.decode(s)
-                val text = tidy(r.getResult(s).text)
+                val text = VoiceText.tidy(r.getResult(s).text)
                 if (text == last) return false
                 last = text
                 post { l.onPartial(text) }
                 return true
             }
 
-            /** 一句说完：改准、上屏，准备下一句 */
+            /** 一句说完：交给后台改准，马上接着听下一句 */
             fun close() {
                 if (last.isNotEmpty() && current()) {
-                    if (VoiceRefiner.hasWork(ctx)) post { l.onRefining() }
-                    val text = VoiceRefiner.refine(ctx, utterance.all(), last, early.take(last))
-                    post { l.onFinal(text) }
+                    val draft = last
+                    val audio = utterance.all()
+                    val ahead = early.take(draft)
+                    post { l.onSentence(draft) }
+                    refineExecutor.execute {
+                        if (!current()) return@execute
+                        val text = runCatching { VoiceRefiner.refine(ctx, audio, draft, ahead) }.getOrDefault(draft)
+                        post { l.onFinal(text) }
+                    }
                 }
                 r.reset(s)
                 utterance.clear()
@@ -461,7 +450,8 @@ object OfflineAsr {
                     feed(FloatArray(TAIL_SAMPLES))
                     close()
                     val why = rec.error
-                    post { if (why != null) l.onError(why) else l.onFinished() }
+                    post { l.onDrafted() }
+                    refineExecutor.execute { post { if (why != null) l.onError(why) else l.onFinished() } }
                     break
                 }
                 utterance.add(samples)

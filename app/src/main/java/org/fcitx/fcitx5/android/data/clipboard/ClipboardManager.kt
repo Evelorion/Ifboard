@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.annotation.Keep
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import android.os.SystemClock
 import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,7 @@ import org.fcitx.fcitx5.android.data.secureclipboard.SecureClipboardEntry
 import org.fcitx.fcitx5.android.data.secureclipboard.SecureClipboardError
 import org.fcitx.fcitx5.android.data.secureclipboard.SecureClipboardRecord
 import org.fcitx.fcitx5.android.data.secureclipboard.SecureClipboardVault
+import org.fcitx.fcitx5.android.ifboard.PrivateMode
 import org.fcitx.fcitx5.android.utils.WeakHashSet
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
@@ -147,10 +149,36 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         for (start in ids.indices step 500) action(ids.copyOfRange(start, minOf(start + 500, ids.size)))
     }
 
+    private val manualCopyTracker = ManualCopyTracker()
+
     fun copyPlainText(label: String, text: String) {
         runCatching {
             clipboardManager.setPrimaryClip(ClipData.newPlainText(label, text))
         }.onFailure { Timber.w(it, "copyPlainText failed") }
+    }
+
+    /**
+     * 将剪贴板历史条目写入系统剪贴板并主动触发剪贴板同步（用于长按菜单「复制」）。
+     * - 保留原条目的敏感标记（Android 7+）。
+     * - 即使内容与上一条相同或刚从其他设备收到，也强制同步一次，同时消费随后到来的监听事件避免双发。
+     */
+    fun copyEntry(entry: ClipboardEntry): Boolean {
+        if (entry.secure || isSecureMode) return false
+        val clip = ClipboardEntry.createClipData("Ifboard", entry.text, entry.sensitive)
+        manualCopyTracker.record(cleaned(entry.text), SystemClock.elapsedRealtime())
+        val copied = runCatching {
+            clipboardManager.setPrimaryClip(clip)
+        }.onFailure {
+            manualCopyTracker.clear()
+            Timber.w(it, "copyEntry failed")
+        }.isSuccess
+        if (!copied) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ts = runCatching { clipboardManager.primaryClipDescription?.timestamp }.getOrNull()
+            manualCopyTracker.attachClipTimestamp(ts)
+        }
+        org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onLocalText(entry.text, force = true)
+        return true
     }
 
     private val keepPref = AppPrefs.getInstance().clipboard.clipboardKeep
@@ -407,6 +435,18 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         } else {
             clbDao.haveUnpinned()
         }
+
+    fun searchEntries(query: String): PagingSource<Int, ClipboardEntry> {
+        if (isSecureMode) return EmptyPagingSource()
+        val patterns = ClipboardSearchQuery.buildLikePatterns(query)
+        if (patterns.isEmpty()) return clbDao.allEntries()
+        return clbDao.searchEntries(
+            p1 = patterns[0],
+            p2 = patterns.getOrNull(1),
+            p3 = patterns.getOrNull(2),
+            p4 = patterns.getOrNull(3)
+        )
+    }
 
     suspend fun pin(id: Int) {
         if (isSecureMode) {
@@ -701,19 +741,23 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
          * skip duplicate ClipData
          * https://developer.android.com/reference/android/content/ClipboardManager.OnPrimaryClipChangedListener#onPrimaryClipChanged()
          */
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val clipTimestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val timestamp = clip.description.timestamp
             // 弹键盘时的补读可能抢在系统通知前面：补读过的，通知到了仍要处理一次，否则不会同步给别的设备
             if (timestamp == lastClipTimestamp && (lastClipHeard || !fromListener)) return
             lastClipHeard = fromListener
             lastClipTimestamp = timestamp
+            timestamp
         } else {
             val timestamp = System.currentTimeMillis()
             val hash = clip.hashCode()
             if (timestamp - lastClipTimestamp < 100L && hash == lastClipHash) return
             lastClipTimestamp = timestamp
             lastClipHash = hash
+            null
         }
+        // 隐私模式里复制的不记、不同步；关掉以后弹键盘补读时也认得出来
+        if (PrivateMode.active || clipTimestamp != null && PrivateMode.covers(clipTimestamp)) return
         launch {
             mutex.withLock {
                 if (isSecureMode) return@withLock
@@ -745,7 +789,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                     // 文件管理器复制的文件：只有 content:// 链接、没有文字，按文件同步而不是发链接字符串
                     if (first?.text == null && first?.uri?.scheme == "content")
                         org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onLocalFile(clip)
-                    else
+                    else if (!manualCopyTracker.consumeIfMatches(entry.text, clipTimestamp, SystemClock.elapsedRealtime()))
                         org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onLocalText(entry.text)
                 }
                 try {
@@ -875,4 +919,49 @@ private class EmptyPagingSource : PagingSource<Int, ClipboardEntry>() {
     override fun getRefreshKey(state: PagingState<Int, ClipboardEntry>): Int? = null
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ClipboardEntry> =
         LoadResult.Page(emptyList(), null, null)
+}
+
+/**
+ * 协调「面板内主动点击复制」与紧随其后的系统剪贴板监听回调，
+ * 避免主动触发同步后监听器再重复发送一次，同时不拦截后续其他复制操作。
+ */
+internal class ManualCopyTracker(private val dedupWindowMs: Long = 2_000L) {
+    private data class Pending(
+        val text: String,
+        val createdAtElapsedMs: Long,
+        val clipTimestamp: Long? = null
+    )
+
+    private var pending: Pending? = null
+
+    @Synchronized
+    fun record(text: String, elapsedMs: Long) {
+        pending = Pending(text = text, createdAtElapsedMs = elapsedMs)
+    }
+
+    @Synchronized
+    fun attachClipTimestamp(clipTimestamp: Long?) {
+        val current = pending ?: return
+        pending = current.copy(clipTimestamp = clipTimestamp)
+    }
+
+    @Synchronized
+    fun clear() {
+        pending = null
+    }
+
+    @Synchronized
+    fun consumeIfMatches(text: String, clipTimestamp: Long?, nowElapsedMs: Long): Boolean {
+        val current = pending ?: return false
+        if (nowElapsedMs - current.createdAtElapsedMs > dedupWindowMs) {
+            pending = null
+            return false
+        }
+        val tsMatches = current.clipTimestamp == null || clipTimestamp == null || current.clipTimestamp == clipTimestamp
+        if (current.text == text && tsMatches) {
+            pending = null
+            return true
+        }
+        return false
+    }
 }
