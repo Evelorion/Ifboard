@@ -165,13 +165,36 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var inlineField: String? = null
 
     private fun inlineShown(): Boolean = isInlineSuggestionPresent &&
-        (inlineChoice ?: !inlineCompact)
+        AutofillKeyPolicy.expanded(monicaPinned, inlineCompact, inlineChoice)
 
     // A new editor or response invalidates outstanding Android view inflation callbacks.
     private var responseToken = Any()
     private val pinMonica by prefs.keyboard.pinMonica
     private val monicaPinned get() = pinMonica && shownAutofillApp?.isMonica == true
     private var appLookup: Job? = null
+    private var fillRetry: Job? = null
+    private var triedFill = false
+
+    private fun requestSystemFill(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching {
+            service.currentInputConnection?.performContextMenuAction(android.R.id.autofill) == true
+        }.getOrDefault(false)
+
+    private fun ensureLoginSuggestions(info: EditorInfo, password: Boolean) {
+        fillRetry?.cancel()
+        val type = info.inputType and (android.text.InputType.TYPE_MASK_CLASS or android.text.InputType.TYPE_MASK_VARIATION)
+        val email = type == (android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS) ||
+            type == (android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        if ((!password && !email) || !pinMonica || Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            info.packageName == AutofillApp.MONICA || !prefs.keyboard.inlineSuggestions.getValue()) return
+        fillRetry = service.lifecycleScope.launch {
+            delay(450)
+            if (!idleUi.root.isShown || !service.isInputViewShown || service.currentInputEditorInfo !== info ||
+                !monicaPinned || triedFill || inlineChoice == false || isInlineSuggestionPresent) return@launch
+            triedFill = true
+            requestSystemFill()
+        }
+    }
 
     private fun updateAutofillKey(state: IdleUi.State = idleUi.currentState) {
         val pinned = monicaPinned
@@ -216,7 +239,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 if (app === shownAutofillApp) return@withContext
                 shownAutofillApp = app
                 idleUi.setAutofillApp(app)
-                updateAutofillKey()
+                evalIdleUiState()
             }
         }
     }
@@ -362,6 +385,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private fun evalIdleUiState(fromUser: Boolean = false) {
         val newState = when {
+            monicaPinned && inlineShown() -> IdleUi.State.InlineSuggestion
             numberRowState == NumberRowState.ForceShow -> IdleUi.State.NumberRow
             isClipboardFresh -> IdleUi.State.Clipboard
             inlineShown() -> IdleUi.State.InlineSuggestion
@@ -653,15 +677,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             inlineSuggestionsBar.onSwipedAway = { setInlineShown(false) }
             for (b in listOf(autofillKey, autofillSlot, autofillNumberKey)) b.setOnClickListener {
                 numberRowState = NumberRowState.Auto
+                if (monicaPinned && (currentState == IdleUi.State.InlineSuggestion ||
+                    (!isInlineSuggestionPresent && triedFill))) {
+                    openMonica()
+                    return@setOnClickListener
+                }
                 // 刚复制的内容提示排在前面，点了就让位
                 isClipboardFresh = false
                 setInlineShown(true)
                 if (AutofillKeyPolicy.requestFill(monicaPinned, isInlineSuggestionPresent)) {
                     // Ask the focused editor to request Autofill. No text or credentials pass through us.
-                    val sent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching {
-                        service.currentInputConnection?.performContextMenuAction(android.R.id.autofill) == true
-                    }.getOrDefault(false)
-                    context.toast(if (sent) R.string.monica_requested else R.string.monica_manual)
+                    triedFill = true
+                    if (!requestSystemFill()) openMonica()
+                    else context.toast(R.string.monica_requested)
                 }
             }
             // 它占着别的按钮的位置，长按仍然是那个按钮的功能
@@ -996,7 +1024,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         isInlineSuggestionPresent = false
         // 同一个输入框被应用重启输入时，划走的不再弹回来
         val field = "${info.packageName}/${info.fieldId}/${info.inputType}"
-        if (field != inlineField) inlineChoice = null
+        if (field != inlineField) {
+            inlineChoice = null
+            triedFill = false
+        }
+        ensureLoginSuggestions(info, capFlags.has(CapabilityFlag.Password))
         inlineField = field
         if (pinMonica) loadAutofillApp() else {
             appLookup?.cancel()

@@ -13,6 +13,13 @@ class AutofillKeyPolicyTest {
         assertFalse(AutofillKeyPolicy.separateKeyboardKey(true, false, false))
     }
 
+    @Test fun monicaShowsFullSuggestionsEvenInCompactModeAndHonorsDismissal() {
+        assertTrue(AutofillKeyPolicy.expanded(true, true, null))
+        assertFalse(AutofillKeyPolicy.expanded(true, false, false))
+        assertFalse(AutofillKeyPolicy.expanded(false, true, null))
+        assertTrue(AutofillKeyPolicy.expanded(false, true, true))
+    }
+
     @Test fun passwordRowStillOffersFillAfterEmptyResponse() {
         assertTrue(AutofillKeyPolicy.visible(true, false, false))
         assertTrue(AutofillKeyPolicy.requestFill(true, false))
