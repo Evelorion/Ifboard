@@ -136,6 +136,11 @@ public partial class App
             switch (action)
             {
                 case Hotkeys.Clip: ShowClipPanel(); break;
+                case Hotkeys.SecureCapture:
+                    if (!_hotkeysSuspended && _registeredHotkeys.ContainsKey(id) &&
+                        Hotkeys.Available(action, AppSettingsService.Load()))
+                        _ = SecureClipWindow.CaptureShortcutAsync(target);
+                    break;
                 case Hotkeys.Transfer: ShowTransferWindow(ExplorerSelection.Get(target)); break;
                 case Hotkeys.Plain: _ = PastePlainAsync(target); break;
                 case Hotkeys.Pin1: _ = PastePinnedAsync(target, 0); break;

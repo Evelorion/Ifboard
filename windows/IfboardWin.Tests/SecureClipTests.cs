@@ -18,6 +18,34 @@ public sealed class SecureClipTests : IDisposable
     public void Dispose() => Directory.Delete(dir, recursive: true);
 
     [Fact]
+    public async Task SelectionNeverCrossesFocusOrPolicyChanges()
+    {
+        Assert.Null(await SecureClipWindow.ReadSelectionAsync(() => throw new Exception(), () => false));
+        var current = true;
+        Assert.Null(await SecureClipWindow.ReadSelectionAsync(() =>
+        {
+            current = false;
+            return "synthetic selection";
+        }, () => current));
+        Assert.Null(await SecureClipWindow.ReadSelectionAsync(() => null, () => true));
+        Assert.Null(await SecureClipWindow.ReadSelectionAsync(() => "  ", () => true));
+    }
+
+    [Fact]
+    public async Task DirectSelectionIsEncryptedWithoutAutomaticCapture()
+    {
+        store.Configure(new(AutoCapture: false));
+        var marker = "摘录 " + Guid.NewGuid();
+        var selected = await SecureClipWindow.ReadSelectionAsync(() => marker, () => true);
+        Assert.Equal(marker, selected);
+        store.Save(selected!, selected: true);
+        var row = Assert.Single(store.Snapshot());
+        Assert.Equal("process_text", row.Source);
+        Assert.Equal(marker, row.Text);
+        Assert.Equal(-1, File.ReadAllBytes(Path.Combine(dir, "history.bin")).AsSpan().IndexOf(Encoding.UTF8.GetBytes(marker)));
+    }
+
+    [Fact]
     public void ProtectedSnapshotSurvivesRestartWithoutPlaintext()
     {
         var marker = Guid.NewGuid().ToString("N");

@@ -72,6 +72,12 @@ public partial class MainWindow
             }
             if (Hotkeys.Reject(action, c, s, _rimePrefs) is { } reason) return reason;
             if (action.Global && Host?.CanRegisterHotkey(c) == false) return $"{c} 已经被另一个程序占用，换一个吧";
+            if (Hotkeys.OverridesCopy(action, c) && MessageBox.Show(this,
+                "安全剪贴板开启且控制中心运行时，Ctrl+C 将在所有应用中用于安全摘录。\n\n" +
+                "普通复制、复制文件和图片、终端中断都可能失效。不支持的选区不会回退到普通复制。\n\n" +
+                "私密粘贴请用剪贴板面板。关闭此快捷键、退出控制中心或关闭安全剪贴板后，Ctrl+C 恢复原有用途。仍要接管吗？",
+                "确认接管 Ctrl+C", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return "已取消，原快捷键不变";
         }
 
         if (action.Global)

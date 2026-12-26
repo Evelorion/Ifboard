@@ -39,11 +39,45 @@ internal partial class SecureClipWindow : Window
         active?.Activate();
     }
 
-    internal SecureClipWindow(ClipPanelWindow.PrivateTarget original, ClipPrivacy options, int? pin)
+    private static bool capturing;
+
+    internal static async Task CaptureShortcutAsync(IntPtr hwnd)
+    {
+        if (capturing || active != null || Vault.PolicyError || Vault.Options is not { } options) return;
+        try
+        {
+            var source = ClipPanelWindow.PrivateTarget.From(hwnd);
+            if (!source.Matches() || Elevation.BlocksInput(source.Pid))
+            {
+                Warn("无法读取当前窗口的选区，未执行普通复制。");
+                return;
+            }
+            if (options.Hello)
+            {
+                // Use the same protected Hello owner, without loading or showing history.
+                active = new(source, options, null, captureOnly: true);
+                active.Show();
+                active?.Activate();
+                return;
+            }
+            await CaptureAsync(source, options, restore: false, confirm: false);
+        }
+        catch { Warn("无法开始安全摘录，未执行普通复制。"); }
+    }
+
+    internal SecureClipWindow(ClipPanelWindow.PrivateTarget original, ClipPrivacy options, int? pin,
+        bool captureOnly = false)
     {
         target = original;
         policy = options;
         InitializeComponent();
+        if (captureOnly)
+        {
+            Title = "Ifboard · 安全摘录";
+            Body.Visibility = Visibility.Hidden;
+            MinWidth = Width = 360;
+            MinHeight = Height = 100;
+        }
         Paste.IsEnabled = Capture.IsEnabled = target.Window != 0;
         SourceInitialized += (_, _) => Protect(this);
         Loaded += async (_, _) =>
@@ -56,6 +90,12 @@ internal partial class SecureClipWindow : Window
             }
             if (closed) return;
             if (!ReferenceEquals(Vault.Options, policy)) { Close(); return; }
+            if (captureOnly)
+            {
+                Close();
+                await CaptureAsync(target, policy, restore: true, confirm: false);
+                return;
+            }
             Activate();
             if (!IsActive) { Close(); return; }
             unlocked = true;
@@ -208,23 +248,46 @@ internal partial class SecureClipWindow : Window
     {
         if (!unlocked) return;
         Close();
+        await CaptureAsync(target, policy, restore: true, confirm: true);
+    }
+
+    private static async Task CaptureAsync(ClipPanelWindow.PrivateTarget target, ClipPrivacy policy,
+        bool restore, bool confirm)
+    {
+        if (capturing) return;
+        capturing = true;
         try
         {
-            if (await target.Restore())
+            if (restore ? await target.Restore() : target.Matches())
             {
-                var text = await Task.Run(target.Selection).WaitAsync(TimeSpan.FromSeconds(3));
-                if (text != null && target.Matches())
+                var text = await ReadSelectionAsync(target.Selection,
+                    () => target.Matches() && ReferenceEquals(policy, Vault.Options));
+                if (text != null)
                 {
-                    if (MessageBox.Show($"将选中的 {text.Length} 个字符加密保存到本机？", "安全摘录",
-                        MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK &&
-                        ReferenceEquals(policy, Vault.Options))
-                        Vault.Save(text, selected: true);
+                    if (confirm && MessageBox.Show($"将选中的 {text.Length} 个字符加密保存到本机？", "安全摘录",
+                        MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                    if (!ReferenceEquals(policy, Vault.Options) || !Features.ClipboardEnabled() || Vault.PolicyError)
+                    {
+                        Warn("剪贴板设置已变更，未保存摘录。");
+                        return;
+                    }
+                    Vault.Save(text, selected: true);
+                    (Application.Current as App)?.ShowTrayNotification("安全摘录", "已加密保存，未写入系统剪贴板。");
                     return;
                 }
             }
         }
-        catch { }
-        Warn("摘录失败。请确认选中了文字，且应用支持读取选区。");
+        catch (TimeoutException) { Warn("读取选区超时，未执行普通复制。"); return; }
+        catch { Warn("安全摘录失败，未执行普通复制。"); return; }
+        finally { capturing = false; }
+        Warn("未执行普通复制。请确认已选中文字、应用支持读取选区且不是密码框。");
+    }
+
+    internal static async Task<string?> ReadSelectionAsync(Func<string?> read, Func<bool> stillCurrent)
+    {
+        if (!stillCurrent()) return null;
+        var text = await Task.Run(read).WaitAsync(TimeSpan.FromSeconds(3));
+        return stillCurrent() && SecureClipStore.Valid(text) ? text : null;
     }
 
     private void WithDialog(Action action)

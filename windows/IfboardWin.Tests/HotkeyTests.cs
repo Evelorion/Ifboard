@@ -16,6 +16,46 @@ public class HotkeyTests
     private static Chord C(string s) => Chord.Parse(s) ?? throw new ArgumentException(s);
     private static HotkeyAction A(string id) => Hotkeys.Find(id)!;
 
+    [Fact]
+    public void SecureCaptureOnlyRunsWithWorkingProtection()
+    {
+        var s = new AppSettings { ClipboardFeatureEnabled = true };
+        Assert.False(Hotkeys.CaptureAvailable(s, null, false));
+        Assert.False(Hotkeys.CaptureAvailable(s, new(), true));
+        Assert.True(Hotkeys.CaptureAvailable(s, new(AutoCapture: false), false));
+        s.ClipboardFeatureEnabled = false;
+        Assert.False(Hotkeys.CaptureAvailable(s, new(), false));
+    }
+
+    [Fact]
+    public void CopyOverrideIsExclusiveAndCanBeCleared()
+    {
+        var s = new AppSettings();
+        var action = A(Hotkeys.SecureCapture);
+        Assert.Equal(C("Ctrl+Alt+C"), Hotkeys.Get(action, s));
+        var copy = C("Ctrl+C");
+        Assert.True(Hotkeys.OverridesCopy(action, copy));
+        Assert.Null(Hotkeys.Reject(action, copy, s, new()));
+        Assert.NotNull(Hotkeys.Reject(action, C("Ctrl+V"), s, new()));
+        foreach (var other in Hotkeys.All.Where(x => x.Id != action.Id))
+            Assert.NotNull(Hotkeys.Reject(other, copy, s, new()));
+        Hotkeys.SetGlobal(s, action, copy);
+        s = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s))!;
+        Assert.Equal(copy, Hotkeys.Get(action, s));
+        Hotkeys.SetGlobal(s, action, null);
+        Assert.Null(Hotkeys.Get(action, s));
+    }
+
+    [Fact]
+    public void CaptureDefaultRespectsExistingBindings()
+    {
+        var s = new AppSettings();
+        var prior = C("Ctrl+Alt+C");
+        Hotkeys.SetGlobal(s, A(Hotkeys.Main), prior);
+        Assert.Null(Hotkeys.Get(A(Hotkeys.SecureCapture), s));
+        Assert.NotNull(Hotkeys.Reject(A(Hotkeys.SecureCapture), prior, s, new()));
+    }
+
     [Theory]
     [InlineData("Alt+V")]
     [InlineData("Ctrl+Alt+Shift+F12")]

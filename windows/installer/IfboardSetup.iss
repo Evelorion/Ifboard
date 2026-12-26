@@ -1,5 +1,5 @@
 ﻿#define MyAppName "Ifboard"
-#define MyAppVersion "1.7.3"
+#define MyAppVersion "1.7.4"
 #define MyRelease MyAppVersion
 #define MyAppPublisher "Ifboard"
 #define MyAppURL "https://github.com/Evelorion/Ifboard"
@@ -19,7 +19,7 @@
 #endif
 
 [Setup]
-VersionInfoVersion=1.7.3.3
+VersionInfoVersion=1.7.4.0
 AppId={{8F64B3A2-6D14-4C93-B94D-7F35D77A120E}
 AppName={#MyAppName}
 AppVersion={#MyRelease}
@@ -79,8 +79,8 @@ ButtonBrowse=浏览(&B)…
 ButtonWizardBrowse=浏览(&R)…
 ButtonNewFolder=新建文件夹(&M)
 WizardLicense=许可协议
-LicenseLabel=继续之前请先看一下下面的说明。
-LicenseLabel3=请阅读下面的许可协议。同意后才能继续安装。
+LicenseLabel=Ifboard 内含开源组件，以下为雾凇拼音的许可证。
+LicenseLabel3=下方是随雾凇拼音词库提供的 GNU GPL 第 3 版原文。各组件的许可文件随程序安装。
 LicenseAccepted=我同意(&A)
 LicenseNotAccepted=我不同意(&D)
 WizardSelectDir=选择安装位置
@@ -146,6 +146,7 @@ Name: "removemspin"; Description: "移除 Windows 微软拼音（仅保留 Ifboa
 Name: "downloadgrammar"; Description: "推荐：安装后下载语法模型（约 400 MB，打整句更准；只打单个词不用装，以后也能下）"; GroupDescription: "附加选项:"; Flags: unchecked
 
 [Files]
+Source: "..\..\LICENSE"; DestDir: "{app}\licenses"; DestName: "Ifboard-LGPL-2.1.txt"; Flags: ignoreversion
 Source: "..\dist\IfboardWin-win-x64\*"; DestDir: "{app}"; Excludes: "*.pdb,createdump.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\scripts\post-install.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
