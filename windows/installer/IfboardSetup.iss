@@ -1,5 +1,6 @@
 ﻿#define MyAppName "Ifboard"
-#define MyAppVersion "1.7.3-beta.2"
+#define MyAppVersion "1.7.3"
+#define MyRelease MyAppVersion + "-beta.2"
 #define MyAppPublisher "Ifboard"
 #define MyAppURL "https://github.com/Evelorion/Ifboard"
 #define MyAppExeName "IfboardWin.exe"
@@ -21,8 +22,8 @@
 VersionInfoVersion=1.7.3.2
 AppId={{8F64B3A2-6D14-4C93-B94D-7F35D77A120E}
 AppName={#MyAppName}
-AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+AppVersion={#MyRelease}
+AppVerName={#MyAppName} {#MyRelease}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
@@ -33,7 +34,7 @@ DisableProgramGroupPage=yes
 AllowNoIcons=yes
 LicenseFile=..\stage-public\rime-data\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=Ifboard-Windows-Setup-{#MyAppVersion}
+OutputBaseFilename=Ifboard-Windows-Setup-{#MyRelease}
 SetupIconFile=..\IfboardWin\Assets\ifboard.ico
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
