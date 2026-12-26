@@ -382,7 +382,7 @@ object SettingsSearchCatalog {
             category = SettingsCategory.Voice,
             sectionTitle = "语音输入时",
             title = "首选语音输入法",
-            subtitle = "无系统语音识别服务时使用的备用语音输入法",
+            subtitle = "点按或长按说话时直接使用选定的语音输入法",
             targetKey = "preferred_voice_input",
             keywords = "语音输入法 首选语音 识别 voice recognizer yy"
         ),
@@ -480,8 +480,8 @@ object SettingsSearchCatalog {
             id = "common_offline_voice_pref",
             category = SettingsCategory.Voice,
             sectionTitle = "离线识别",
-            title = "语音输入优先用离线识别",
-            subtitle = "关掉后改用手机系统的识别",
+            title = "启用 Ifboard 离线语音",
+            subtitle = "控制自动模式下的本地语音模型",
             targetKey = OfflineVoiceModel.PREF_ENABLED,
             keywords = "离线语音 优先离线 本地识别 offline voice lxyy"
         ),

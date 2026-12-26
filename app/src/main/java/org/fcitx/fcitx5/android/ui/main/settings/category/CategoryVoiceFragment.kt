@@ -71,8 +71,8 @@ class CategoryVoiceFragment : CategoryPreferenceFragment(AppPrefs.getInstance().
                 onModel(OfflineVoiceModel, "删除后，语音输入改用手机系统的识别，多数需要联网。")
             }
             enabledPref = addSwitch(
-                OfflineVoiceModel.PREF_ENABLED, "语音输入优先用离线识别", ""
-            ) { renderSaved() }
+                OfflineVoiceModel.PREF_ENABLED, "启用 Ifboard 离线语音", ""
+            ) { reload(); renderSaved() }
             precisePref = addKeyedPreference("ifb_voice_precise_status", "精准识别") {
                 onModel(PreciseVoiceModel, "删除后，只留下边说边出的文字，不再整句改准。")
             }
@@ -179,7 +179,6 @@ class CategoryVoiceFragment : CategoryPreferenceFragment(AppPrefs.getInstance().
         val precise = disk?.containsKey(PreciseVoiceModel) == true
         basePref?.summary = modelSummary(OfflineVoiceModel, "中英文混着说也行，边说边出字，声音不离开手机")
         precisePref?.summary = modelSummary(PreciseVoiceModel, "每说完一句，整句再听一遍改准。中英混说时差别最明显")
-        enabledPref?.isVisible = base
         precisePref?.isVisible = base || precise || PreciseVoiceModel.busy
         preciseSwitch?.isVisible = base && precise
         hotwordsPref?.isVisible = base && precise
@@ -192,8 +191,11 @@ class CategoryVoiceFragment : CategoryPreferenceFragment(AppPrefs.getInstance().
         aiCategory?.isVisible = base
         // 改用手机系统的识别时，后面这几步都不会走到
         val offline = OfflineVoiceModel.enabled(ctx)
-        enabledPref?.summary = if (offline) "关掉后改用手机系统的识别"
-        else "现在用手机系统的识别。「改准一遍」「常用的词」和 AI 要打开它才有用"
+        enabledPref?.summary = when {
+            !offline -> "已关闭 Ifboard 本地模型，已下载文件会保留。其他语音输入法不受影响"
+            !base -> "还需点上方「离线语音」下载模型。在首选语音输入选「自动」后使用"
+            else -> "自动模式下用于中英文。手动选择的输入法及已启用的豆包优先"
+        }
         preciseSwitch?.isEnabled = offline
         // 常用词是在「改准一遍」那一步用的
         hotwordsPref?.isEnabled = offline && VoiceRefiner.preciseEnabled(ctx)

@@ -22,7 +22,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestion
 import android.view.inputmethod.InlineSuggestionsResponse
-import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -63,6 +62,7 @@ import android.content.Intent
 import android.net.Uri
 import org.fcitx.fcitx5.android.input.picker.PickerWindow
 import org.fcitx.fcitx5.android.input.inline.VoiceBar
+import org.fcitx.fcitx5.android.input.voice.VoiceRoute
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
@@ -485,13 +485,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     }
 
     private val inputView by manager.inputView()
-
-    private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
-
-    private val switchToVoiceInputCallback = View.OnClickListener {
-        val (id, subtype) = voiceInputSubtype ?: return@OnClickListener
-        InputMethodUtil.switchInputMethod(service, id, subtype)
-    }
 
     private fun launchTranslate() {
         val ic = service.currentInputConnection
@@ -1040,75 +1033,46 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             idleUi.inlineSuggestionsBar.clear()
         }
         lastCapFlags = capFlags
-        // Ifboard: these lookups are several binder calls; doing them on every keyboard show delayed the
-        // first frame. Use cached results and refresh them in background.
-        if (builtinVoiceCached == null || voicePicked != preferredVoiceInput) refreshVoiceAvailabilityNow()
         applyVoiceButton(capFlags)
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - voiceCheckedAt > VoiceRecheckMillis) {
-            voiceCheckedAt = now
-            service.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                val builtin = VoiceBar.isAvailable(service)
-                val subtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    val changed = builtin != builtinVoiceCached || (subtype == null) != (voiceInputSubtype == null)
-                    builtinVoiceCached = builtin
-                    voiceInputSubtype = subtype
-                    if (changed) lastCapFlags?.let { applyVoiceButton(it) }
-                }
-            }
-        }
         evalIdleUiState()
     }
 
-    private var builtinVoiceCached: Boolean? = null
-
-    /** 上次查的时候选的是哪个语音输入；在设置里换了就马上重查 */
-    private var voicePicked: String? = null
-    private var voiceCheckedAt = 0L
     private var lastCapFlags: CapabilityFlags? = null
-
-    private fun refreshVoiceAvailabilityNow() {
-        builtinVoiceCached = VoiceBar.isAvailable(service)
-        voicePicked = preferredVoiceInput
-        voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
-        voiceCheckedAt = android.os.SystemClock.uptimeMillis()
-    }
 
     /** 菜单按钮换成隐私模式的图标 */
     fun refreshPrivate() = idleUi.privateMode(org.fcitx.fcitx5.android.ifboard.PrivateMode.active)
 
-    /** 不靠麦克风按钮，直接开始语音输入。密码框里不开，返回 false */
-    fun startVoice(): Boolean {
-        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
-        if (builtinVoiceCached == null) refreshVoiceAvailabilityNow()
-        if (builtinVoiceCached == true || voiceInputSubtype == null) inputView.voiceBar.start()
-        else switchToVoiceInputCallback.onClick(view)
-        return true
-    }
-
-    /** 按住空格或麦克风说话。@return 真的开始听了；换成别的语音输入法时松手就管不着了 */
-    fun startHeldVoice(): Boolean {
-        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
-        if (builtinVoiceCached == null) refreshVoiceAvailabilityNow()
-        if (builtinVoiceCached == true || voiceInputSubtype == null) return inputView.voiceBar.startHeld()
-        switchToVoiceInputCallback.onClick(view)
+    /** All voice gestures resolve the current preference at invocation, not at keyboard creation. */
+    private fun useBuiltinVoice(): Boolean {
+        val picked = preferredVoiceInput
+        if (VoiceRoute.useBuiltin(picked) { VoiceBar.isAvailable(service) }) return true
+        val methods = InputMethodUtil.listVoiceInputMethods()
+        val chosen = VoiceRoute.choose(picked, methods) { it.first.id }
+        if (chosen == null && picked.isEmpty()) return true // voice bar explains missing services
+        if (chosen == null || runCatching {
+                InputMethodUtil.switchInputMethod(service, chosen.first.id, chosen.second)
+            }.isFailure) {
+            Toast.makeText(context, R.string.voice_input_unavailable, Toast.LENGTH_LONG).show()
+        }
         return false
     }
 
+    fun startVoice(): Boolean {
+        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
+        if (useBuiltinVoice()) inputView.voiceBar.start()
+        return true
+    }
+
+    fun startHeldVoice(): Boolean {
+        if (lastCapFlags?.has(CapabilityFlag.Password) == true) return false
+        return useBuiltinVoice() && inputView.voiceBar.startHeld()
+    }
+
     private fun applyVoiceButton(capFlags: CapabilityFlags) {
-        // Gboard style: voice typing inside the keyboard via system SpeechRecognizer;
-        // fall back to switching to a voice IME when no recognition service exists
-        // Gboard always shows the mic; when this phone has no usable recognizer the voice bar says so
-        val builtinVoice = builtinVoiceCached == true
         val shouldShowVoiceInput = toolbarEndButton == ToolbarEndButton.Voice && !capFlags.has(CapabilityFlag.Password)
         idleUi.setHideKeyboardIsVoiceInput(
             shouldShowVoiceInput,
-            when {
-                !shouldShowVoiceInput -> hideKeyboardCallback
-                builtinVoice || voiceInputSubtype == null -> View.OnClickListener { inputView.voiceBar.start() }
-                else -> switchToVoiceInputCallback
-            }
+            if (shouldShowVoiceInput) View.OnClickListener { startVoice() } else hideKeyboardCallback
         )
         // 换成「收起键盘」时没有长按
         idleUi.hideKeyboardButton.longPressEnabled = shouldShowVoiceInput
@@ -1366,7 +1330,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     companion object {
         private const val SHIELD_DISABLED_ALPHA = 0.4f
-        private const val VoiceRecheckMillis = 15_000L
         const val HEIGHT = KeyboardLayoutMetrics.BAR_HEIGHT_LANDSCAPE_DP
         const val HEIGHT_PORTRAIT = KeyboardLayoutMetrics.BAR_HEIGHT_PORTRAIT_DP
         const val HEIGHT_LANDSCAPE = KeyboardLayoutMetrics.BAR_HEIGHT_LANDSCAPE_DP

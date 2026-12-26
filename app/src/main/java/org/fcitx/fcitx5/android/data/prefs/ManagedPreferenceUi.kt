@@ -168,7 +168,7 @@ abstract class ManagedPreferenceUi<T : Preference>(
             val voiceInputMethods = InputMethodUtil.listVoiceInputMethods()
             entryValues = arrayOf("", *voiceInputMethods.map { it.first.id }.toTypedArray())
             entries = arrayOf(
-                context.getString(R.string.system_default),
+                context.getString(R.string.voice_input_auto),
                 *voiceInputMethods.map { it.first.loadLabel(context.packageManager) }.toTypedArray()
             )
             // shows "(Not Available)" if selected id is not present

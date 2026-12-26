@@ -41,7 +41,7 @@ object SettingNotes {
         "ifb_lang_key_words" to "现在打的那种字大一些，看一眼就知道是中文还是英文",
         "ifb_split_symbol_key" to "「?123」变成「符」和「123」，各去各的键盘",
         "ifb_return_long_press" to "按住回车再松手就做这件事，往旁边滑能选另一个。回车是「发送」时，用它换行",
-        "preferred_voice_input" to "没装离线模型、系统也不支持时用它",
+        "preferred_voice_input" to "选定其他输入法后，点按和长按都直接使用它",
         "expand_keypress_area" to "每行两端的空白也算最边上的键",
         "swipe_symbol_behavior" to "在字母键上往这个方向滑一下，输入键帽上的符号或数字。选「上下都可以」时，上滑和下滑能各设一个动作",
         "keyboard_long_press_delay" to "按住多久算长按。太短容易误触",
