@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.ifboard.PrivateMode
 import org.fcitx.fcitx5.android.data.secureclipboard.CaptureRequest
 import org.fcitx.fcitx5.android.data.secureclipboard.CaptureSource
 import org.fcitx.fcitx5.android.data.secureclipboard.ClipboardClock
@@ -146,6 +147,7 @@ class SecureClipboardController(
     /* =================== persistence =================== */
 
     private suspend fun persistCapture(text: String, timestamp: Long): SaveResult {
+        if (PrivateMode.active || PrivateMode.covers(timestamp)) return SaveResult.Failure(SecureClipboardError.Disabled)
         val transformed = try {
             transformText(text)
         } catch (e: Exception) {
@@ -175,6 +177,7 @@ class SecureClipboardController(
     /* =================== platform clipboard access =================== */
 
     private fun parseCurrentClip(): ParsedClip {
+        if (PrivateMode.active) return ParsedClip.Empty
         val clip = try {
             systemClipboard.primaryClip
         } catch (e: Exception) {
@@ -186,6 +189,9 @@ class SecureClipboardController(
 
     private fun parseClipData(clip: ClipData): ParsedClip {
         val description = clip.description
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivateMode.covers(description.timestamp)) {
+            return ParsedClip.Empty
+        }
         if (clip.itemCount > 1) {
             return ParsedClip.Unsupported(UnsupportedReason.MultipleItems)
         }
