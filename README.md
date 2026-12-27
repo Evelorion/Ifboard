@@ -2,7 +2,9 @@
 
 [下载 Android ARM64 发行版](https://github.com/Evelorion/Ifboard/releases/latest) · [上游 Ifboard](https://github.com/Wlaina/Ifboard) · [安全剪贴板来源](https://github.com/Evelorion/fcitx5-android-secure-clipboard)
 
-[Windows x64 完整安装版](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.5) · [Windows 使用说明](windows/SECURE-CLIPBOARD.md)
+[Windows x64 完整安装版](https://github.com/Evelorion/Ifboard/releases/tag/v1.7.7-win) · [Windows 使用说明](windows/SECURE-CLIPBOARD.md)
+
+Android 1.7.10 支持在 Ifboard 内使用「说点啥」Pro。请在 Pro 的「设置 → 输入设置」中打开「允许外部输入法联动（AIDL）」，再到 Ifboard 的「语音输入」选择 Pro 并开启内嵌识别。音频会交给 Pro 处理，是否联网取决于所选模型和设置。
 
 本分支基于上游 Ifboard 1.7.3，已加入 Monica 自动填充与键盘常驻入口，支持 Android 与 Windows 文字剪贴板加密及 .fcsc 备份互导。Android 发行版使用独立签名与包名 <code>io.github.wlaina.ifboard.secure</code>，可与上游版并存。两个应用的数据彼此独立。
 
@@ -24,7 +26,7 @@
 <p align="center">Android · Windows · iPhone / iPad（测试版）</p>
 
 <p align="center">
-  <a href="https://github.com/Wlaina/Ifboard/releases/latest"><b>下载最新版</b></a>
+  <a href="https://github.com/Wlaina/Ifboard/releases/latest"><b>下载上游原版</b></a>
   · <a href="#安装">安装</a>
   · <a href="#多设备同步">多设备同步</a>
   · <a href="#常见问题">常见问题</a>
