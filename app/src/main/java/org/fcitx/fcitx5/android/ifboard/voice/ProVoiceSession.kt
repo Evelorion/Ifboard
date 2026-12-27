@@ -97,25 +97,22 @@ internal class ProVoiceSession(
         val rate = 16000
         val channel = AudioFormat.CHANNEL_IN_MONO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val pcm = ByteArray(1280) // 40 ms
-        var sent = 0L
         try {
             if (closed || finishing) return post { fail("按住时间过短，请重试") }
             val min = AudioRecord.getMinBufferSize(rate, channel, encoding)
             val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, channel,
                 encoding, maxOf(min, 6400))
-            try {
+            val sent = try {
                 if (closed || finishing) return post { fail("按住时间过短，请重试") }
                 mic.startRecording()
                 check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 post { if (!finishing) ready() }
-                while (!closed && !finishing) {
-                    val n = mic.read(pcm, 0, pcm.size)
-                    if (closed) return
-                    check(n > 0)
-                    remote.feedAudio(if (n == pcm.size) pcm else pcm.copyOf(n), 0, n, sent / 32)
-                    sent += n
-                }
+                forwardProAudio(
+                    cancelled = { closed },
+                    finished = { finishing },
+                    read = { mic.read(it, 0, it.size) },
+                    send = { frame, pts -> remote.feedAudio(frame, 0, frame.size, pts) }
+                )
             } finally {
                 runCatching { mic.stop() }
                 mic.release()
@@ -124,7 +121,7 @@ internal class ProVoiceSession(
             else post { fail("没有收到声音，请重新按住说话") }
         } catch (_: Exception) {
             post { fail("录音或传输失败，请检查麦克风占用和权限") }
-        } finally { pcm.fill(0) }
+        }
     }
 
     fun finish() {
@@ -147,4 +144,27 @@ internal class ProVoiceSession(
         bound = false
         provider = null
     }
+}
+
+/** 16 kHz mono PCM16. A normal release completes the current read. Cancellation drops it. */
+internal fun forwardProAudio(
+    cancelled: () -> Boolean,
+    finished: () -> Boolean,
+    read: (ByteArray) -> Int,
+    send: (ByteArray, Long) -> Unit
+): Long {
+    val block = ByteArray(1280)
+    var sent = 0L
+    try {
+        while (!cancelled() && !finished()) {
+            val count = read(block)
+            if (cancelled()) break
+            check(count in 1..block.size && count % 2 == 0)
+            val frame = if (count == block.size) block else block.copyOf(count)
+            try { send(frame, sent / 32) }
+            finally { if (frame !== block) frame.fill(0) }
+            sent += count
+        }
+        return sent
+    } finally { block.fill(0) }
 }
