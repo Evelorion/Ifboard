@@ -198,7 +198,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private fun updateAutofillKey(state: IdleUi.State = idleUi.currentState) {
         val pinned = monicaPinned
-        idleUi.showGenerator(pinned && PasswordCreation.eligible(service.currentInputEditorInfo))
         idleUi.setAutofillKeyVisible(
             AutofillKeyPolicy.visible(pinned, isInlineSuggestionPresent, state == IdleUi.State.InlineSuggestion),
             state, pinned
@@ -693,9 +692,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 true
             }
             monicaKeyboardKey.setOnClickListener { openMonica() }
-            generateKey.setOnClickListener {
-                if (monicaPinned) service.passwordCreation.show()
-            }
             autofillNumberKey.setOnLongClickListener { monicaPinned && openMonica() }
             autofillKey.setOnLongClickListener {
                 if (monicaPinned && openMonica()) return@setOnLongClickListener true

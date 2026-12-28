@@ -824,9 +824,9 @@ object SettingsSearchCatalog {
             category = SettingsCategory.Autofill,
             sectionTitle = "自动填充",
             title = "常驻 Monica 按钮",
-            subtitle = "点按自动填充，长按打开 Monica，密码框可本地生成密码",
+            subtitle = "点按自动填充，长按打开 Monica",
             targetKey = "pin_monica",
-            keywords = "密码管理器 Monica Pass 钥匙 注册 生成密码"
+            keywords = "密码管理器 Monica Pass 钥匙"
         ),
         SearchableSettingItem(
             id = "keys_inline_suggestions",

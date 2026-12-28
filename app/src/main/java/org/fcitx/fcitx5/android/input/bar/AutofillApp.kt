@@ -24,19 +24,15 @@ class AutofillApp(val label: String?, private val icon: Drawable?, val isMonica:
                 }
         }.getOrNull()
 
-        private fun provider(ctx: Context) = runCatching {
-            Settings.Secure.getString(ctx.contentResolver, "autofill_service")
-        }.getOrNull().orEmpty()
-
-        fun isMonicaProvider(ctx: Context) = ComponentName.unflattenFromString(provider(ctx))?.packageName == MONICA
-
         @Volatile private var cachedFor: String? = null
         @Volatile private var cached = AutofillApp(null, null)
 
         /** 服务没换就用上次的结果；读不到时名字和图标都是空的。要在后台线程调用 */
         @Synchronized
         fun load(ctx: Context): AutofillApp {
-            val name = provider(ctx)
+            val name = runCatching {
+                Settings.Secure.getString(ctx.contentResolver, "autofill_service")
+            }.getOrNull().orEmpty()
             if (name == cachedFor) return cached
             val pm = ctx.packageManager
             val monica = ComponentName.unflattenFromString(name)?.packageName == MONICA

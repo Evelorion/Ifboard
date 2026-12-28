@@ -81,7 +81,6 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.cursor.CursorMover
 import org.fcitx.fcitx5.android.input.cursor.CursorRange
-import org.fcitx.fcitx5.android.input.bar.PasswordCreation
 import org.fcitx.fcitx5.android.input.cursor.CursorTracker
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.utils.alpha
@@ -139,8 +138,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var capabilityFlags = CapabilityFlags.DefaultFlags
 
     private val selection = CursorTracker()
-    internal val passwordCreation = PasswordCreation(this)
-    internal fun cursorAtStart() = selection.current.start == 0 && selection.current.end == 0
 
     val currentInputSelection: CursorRange
         get() = selection.latest
@@ -420,7 +417,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private val screenStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
             if (intent?.action == android.content.Intent.ACTION_SCREEN_OFF) {
-                passwordCreation.clear()
                 org.fcitx.fcitx5.android.ifboard.clipsync.ClipSync.onScreenOff()
                 return
             }
@@ -1307,7 +1303,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onWindowHidden() {
-        passwordCreation.clear()
         super.onWindowHidden()
         leavePenBar()
         HostAppearance.onWindowVisible(false)
@@ -1657,7 +1652,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
-        passwordCreation.onEditor(attribute)
         // 换了输入框：不再跟踪上一个框里的网址后缀
         resetDomainTracking()
         cursorMover.reset()
@@ -2069,7 +2063,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onUnbindInput() {
-        passwordCreation.clear()
         cachedKeyEvents.evictAll()
         cachedKeyEventIndex = 0
         cursorUpdateIndex = 0
@@ -2082,7 +2075,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onDestroy() {
-        passwordCreation.clear()
         runCatching { unregisterReceiver(screenStateReceiver) }
         MiuiBottomBar.unlisten(this)
         inputView?.stopInlineVoice()

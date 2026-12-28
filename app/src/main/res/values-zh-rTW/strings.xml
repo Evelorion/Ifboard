@@ -215,15 +215,6 @@
     <string name="monica_unavailable">無法開啟 Monica</string>
     <string name="monica_requested">已請求自動填入，若無建議可長按開啟 Monica</string>
     <string name="monica_manual">請長按按鈕開啟 Monica</string>
-    <string name="password_generate_short">生成</string>
-    <string name="password_generate_title">Ifboard · 生成密碼</string>
-    <string name="password_generate_message">將產生 20 位隨機密碼並填入目前的密碼欄位。保持鍵盤開啟，60 秒內可在確認密碼欄位再填一次。\n\n註冊後請確認 Monica 提示儲存。部分應用程式和網站可能不會顯示提示。</string>
-    <string name="password_generate_fill">生成並填入</string>
-    <string name="password_repeat_message">請確認仍在同一註冊頁面。「再填一次」用於確認剛才的密碼。「生成新的」會清除暫存副本。</string>
-    <string name="password_repeat">再填一次</string>
-    <string name="password_generate_new">生成新的</string>
-    <string name="password_empty_required">請先選取空白密碼欄位，已有內容不會被取代</string>
-    <string name="password_fill_failed">未能填入，請檢查密碼欄位和 Monica 自動填入後重試</string>
     <string name="pin_monica">常駐 Monica 按鈕</string>
     <string name="inline_suggestions">顯示內嵌自動填充建議</string>
     <string name="delete_all_except_pinned">要刪除所有未置頂條目嗎？</string>
