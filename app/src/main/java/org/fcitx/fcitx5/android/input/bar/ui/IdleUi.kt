@@ -15,6 +15,7 @@ import android.view.animation.AnimationSet
 import android.view.animation.TranslateAnimation
 import android.widget.FrameLayout
 import android.widget.Space
+import android.widget.TextView
 import android.widget.ViewAnimator
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -207,6 +208,17 @@ class IdleUi(
         contentDescription = "Monica Secure Keyboard"
     }
 
+    val generateKey = TextView(ctx).apply {
+        visibility = View.GONE
+        gravity = Gravity.CENTER
+        setText(R.string.password_generate_short)
+        contentDescription = ctx.getString(R.string.password_generate_title)
+        setTextColor(theme.keyTextColor)
+        textSize = 14f
+        isSingleLine = true
+        setPadding(ctx.dp(8), 0, ctx.dp(8), 0)
+    }
+
     private val row = frameLayout {
         add(idleBody, lParams(matchParent, matchParent))
         add(numberRow, lParams(matchParent, matchParent))
@@ -218,14 +230,30 @@ class IdleUi(
         add(row, lParams(matchParent, matchParent))
         val size = dp(KawaiiBarComponent.HEIGHT)
         add(monicaKeyboardKey, lParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
+        add(generateKey, lParams(ctx.dp(56), size, Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
+    fun showGenerator(show: Boolean) {
+        if (show == (generateKey.visibility == View.VISIBLE)) return
+        generateKey.visibility = if (show) View.VISIBLE else View.GONE
+        updateEndSpace()
     }
 
     fun showMonicaKeyboard(show: Boolean, icon: android.graphics.drawable.Drawable?) {
         if (show) monicaKeyboardKey.setAppIcon(icon, R.drawable.ic_gb_key, theme)
         if (show == (monicaKeyboardKey.visibility == View.VISIBLE)) return
         monicaKeyboardKey.visibility = if (show) View.VISIBLE else View.GONE
+        updateEndSpace()
+    }
+
+    // The separate keyboard shortcut is only used when Monica is not the provider.
+    private fun updateEndSpace() {
         row.layoutParams = (row.layoutParams as FrameLayout.LayoutParams).apply {
-            marginEnd = if (show) ctx.dp(KawaiiBarComponent.HEIGHT) else 0
+            marginEnd = when {
+                generateKey.visibility == View.VISIBLE -> generateKey.layoutParams.width
+                monicaKeyboardKey.visibility == View.VISIBLE -> monicaKeyboardKey.layoutParams.width
+                else -> 0
+            }
         }
     }
 

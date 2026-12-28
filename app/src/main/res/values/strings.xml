@@ -217,6 +217,15 @@
     <string name="monica_unavailable">Monica unavailable</string>
     <string name="monica_requested">Autofill requested. Long press to open Monica if no suggestions appear.</string>
     <string name="monica_manual">Long press to open Monica</string>
+    <string name="password_generate_short">New</string>
+    <string name="password_generate_title">Ifboard · Generate password</string>
+    <string name="password_generate_message">Fill this field with a new 20-character password? You can fill the confirmation field once within 60 seconds while the keyboard stays open. After signing up, check that Monica prompts you to save. Some apps and sites do not support this.</string>
+    <string name="password_generate_fill">Generate and fill</string>
+    <string name="password_repeat_message">Fill the same password again? Only do this to confirm the password on the same registration page. A new password will replace the temporary copy.</string>
+    <string name="password_repeat">Fill again</string>
+    <string name="password_generate_new">New password</string>
+    <string name="password_empty_required">Select an empty password field. Existing text will not be replaced.</string>
+    <string name="password_fill_failed">Could not fill. Check the field and Monica autofill, then try again.</string>
     <string name="pin_monica">Keep Monica button visible</string>
     <string name="inline_suggestions">Show inline autofill suggestions</string>
     <string name="ifb_remember_number_pad">Remember last number pad</string>
